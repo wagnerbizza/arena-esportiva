@@ -18,6 +18,11 @@ foreach ($edit in $edits) {
     $before = $edit.before.Replace("`n",$lineBreak)
     $after = $edit.after.Replace("`n",$lineBreak)
     if ($app.Contains($after)) { continue }
+    if (!$app.Contains($before) -and $before.Contains('const pinned = saved === true')) {
+        $before = '  const pinned = storage.read(pinKey) === true;'
+        $after = '  const pinned = isPublic || storage.read(pinKey) === true;'
+        if ($app.Contains($after)) { continue }
+    }
     $at = $app.IndexOf($before,[StringComparison]::Ordinal)
     if ($at -lt 0 -or $app.IndexOf($before,$at+$before.Length,[StringComparison]::Ordinal) -ge 0) {
         throw "Trecho diferente em ${file}: $($edit.before.Split([char]10)[0].Substring(0,[Math]::Min(90,$edit.before.Split([char]10)[0].Length))). Nenhum arquivo foi alterado."
@@ -31,7 +36,7 @@ foreach ($path in @('painel.html','index.html','apresentacao.html')) {
     if ([regex]::Matches($changes[$path],$reference).Count -ne 1) {
         throw "Referencia ao clima diferente em $path. Nenhum arquivo foi alterado."
     }
-    $changes[$path] = [regex]::Replace($changes[$path],$reference,'${1}?v=previsao-compacta-1')
+    $changes[$path] = [regex]::Replace($changes[$path],$reference,'${1}?v=previsao-compacta-2')
 }
 foreach ($path in $changes.Keys) {
     $absolute = (Resolve-Path -LiteralPath $path).Path
