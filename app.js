@@ -1212,6 +1212,12 @@ function renderBrandAndIdentity() {
       document.querySelector("header")?.prepend(brief);
     }
     const actions = identity.closest(".header-actions");
+    const publicLink=actions?.querySelector('a[href="index.html"]');
+    if(publicLink&&!publicLink.classList.contains("arena-admin-public-link")){
+      publicLink.classList.add("arena-admin-public-link");
+      publicLink.title="Abrir painel público";
+      publicLink.innerHTML=`<span class="arena-compact-action-icon">${arenaIcon("games")}</span><span class="arena-compact-action-label">Abrir painel público ↗</span>`;
+    }
     if (!identity.hidden && !C.demo && actions) {
       const share = actions.querySelector("[data-admin-header-share]");
       if (!share || (!share.open && Boolean(share.querySelector("[data-qr-logo]")) !== Boolean(state.settings.logo))) {
@@ -1530,7 +1536,7 @@ function showGameBarSettings(key="games") {
   const pinEnabled=Boolean(area)&&!key.startsWith("title:");
   dialog.innerHTML=`<div class="arena-dialog-heading"><h2 id="arenaGameBarSettingsTitle">${title}</h2><button type="button" class="arena-close-x" aria-label="Fechar" title="Fechar">×</button></div>
   <form>
-  ${pinEnabled?`<label><input name="pinBar" type="checkbox" ${area.hasAttribute("data-arena-pinned-bar")?"checked":""}> Fixar esta barra no topo</label><p class="muted">Uma barra fixada por tela. Ao fixar outra, ela passa a ocupar o topo.</p>`:""}
+  ${pinEnabled?`<label><input name="pinBar" type="checkbox" ${area.hasAttribute("data-arena-pinned-bar")?"checked":""}> Fixar esta barra no topo</label><p class="muted">${key==="weather"?"Vale em todas as telas do painel e tem prioridade sobre as outras barras fixadas.":"Vale nesta tela. Se a previsão estiver fixada, ela tem prioridade."}</p>`:""}
   <fieldset ${appearance?"":"hidden disabled"}><legend>Aparência e conteúdo</legend><div class="arena-settings-colors">
   <div class="arena-settings-color-row"><label for="arenaSettingsBorder">Cor da borda</label><input id="arenaSettingsBorder" name="color" type="color" value="${border}"></div>
   <div class="arena-settings-color-row"><label><input name="useBackground" type="checkbox" ${prefs.background?"checked":""}> <span>Personalizar fundo</span></label><input name="background" type="color" aria-label="Cor de fundo" value="${background}"></div>
@@ -1590,8 +1596,13 @@ function showGameBarSettings(key="games") {
   function savePin(restore=false){
     if(!pinEnabled)return;
     const prefs=readPersonalTools();
-    if(!restore && form.elements.pinBar.checked) prefs.barPins[section]=key;
-    else if(prefs.barPins[section]===key || area.hasAttribute("data-arena-pinned-bar")) prefs.barPins[section]=null;
+    if(key==="weather") {
+      prefs.barPins.weatherGlobal=!restore&&form.elements.pinBar.checked;
+    } else if(!restore&&form.elements.pinBar.checked) {
+      prefs.barPins[section]=key;
+    } else if(prefs.barPins[section]===key) {
+      prefs.barPins[section]=null;
+    }
     savePersonalTools(prefs);
     applyPanelPin(prefs);
   }
@@ -2457,7 +2468,7 @@ function render() {
     <div id="view">${role==="operator" && section==="overview"?operatorStartPanel():""}${view()}</div>${relatedArenaScreens()}`;
   if (weatherBar) {
     panelBarDefaults.delete(weatherBar);
-    app.querySelector(".admin-heading").after(weatherBar);
+    app.querySelector(".admin-heading").before(weatherBar);
   }
   applyPanelBarOrder();
   if(muralForm)$("#arenaMuralForm")?.replaceWith(muralForm);
@@ -5604,7 +5615,7 @@ document.addEventListener("change",e=>{if(!e.target.hasAttribute("data-removed-s
 // 20 — Menu da conta e preferências. Apenas navegação; conserva autenticação/permissões.
 function accountMenuMarkup(){
  const label=C.demo?"Demonstração local":accountName();
- return `<div class="account-summary"><strong>${esc(label)}</strong><small class="arena-header-role">${esc(accountRole())}</small><small class="arena-header-connection" data-connection-label></small></div><div class="account-dropdown"><button type="button" id="accountMenuToggle" data-account-menu-toggle aria-expanded="false" aria-controls="accountPopover">Minha conta <span data-connection-dot class="connection-dot" aria-hidden="true"></span><span aria-hidden="true">▾</span></button><div id="accountPopover" class="account-popover" hidden><div class="account-menu-identity"><strong>${esc(label)}</strong>${!C.demo?`<span>${esc(user?.email||"Sem e-mail informado")}</span>`:""}<small>${esc(accountRole())}</small></div>${connectionAccountPanel()}<nav aria-label="Opções da conta">${C.demo||role?'<button type="button" class="account-feature" data-my-account><strong>Minha conta e segurança</strong><small>Perfil, acesso, senha e vínculo com Google</small></button>':'<button type="button" data-access-refresh>Atualizar situação do acesso</button>'}<button type="button" class="account-feature" data-open-accessibility><strong>Aparência e acessibilidade</strong><small>Tema, tamanho do texto, contraste e movimentos</small></button>${role==="admin"?'<button type="button" data-account-settings>Configurações do sistema</button>':""}<button type="button" data-section="profiles">Trocar perfil / conta</button><button type="button" class="account-feature" data-account-guide><strong>Ajuda e guia de uso</strong><small>Orientações passo a passo para o seu perfil</small></button><a class="button account-feature" href="${esc(new URL("painel.html?demonstracao=1",location.href).href)}" target="_blank" rel="noopener"><strong>Treinamento</strong><small>Pratique em outra aba com dados fictícios</small></a>${C.demo?`<a class="button" href="${esc(new URL("painel.html",location.href).href)}">Sair da demonstração</a>`:'<button type="button" data-account-exit>Sair da conta</button>'}</nav></div></div>`;
+ return `<div class="account-summary"><strong>${esc(label)}</strong><small class="arena-header-role">${esc(accountRole())}</small><small class="arena-header-connection" data-connection-label></small></div><div class="account-dropdown"><button type="button" id="accountMenuToggle" data-account-menu-toggle aria-expanded="false" aria-controls="accountPopover" aria-label="Minha conta"><span class="arena-compact-action-icon">${arenaIcon("account")}</span><span class="arena-compact-action-label">Minha conta</span> <span data-connection-dot class="connection-dot" aria-hidden="true"></span><span aria-hidden="true">▾</span></button><div id="accountPopover" class="account-popover" hidden><div class="account-menu-identity"><strong>${esc(label)}</strong>${!C.demo?`<span>${esc(user?.email||"Sem e-mail informado")}</span>`:""}<small>${esc(accountRole())}</small></div>${connectionAccountPanel()}<nav aria-label="Opções da conta">${C.demo||role?'<button type="button" class="account-feature" data-my-account><strong>Minha conta e segurança</strong><small>Perfil, acesso, senha e vínculo com Google</small></button>':'<button type="button" data-access-refresh>Atualizar situação do acesso</button>'}<button type="button" class="account-feature" data-open-accessibility><strong>Aparência e acessibilidade</strong><small>Tema, tamanho do texto, contraste e movimentos</small></button>${role==="admin"?'<button type="button" data-account-settings>Configurações do sistema</button>':""}<button type="button" data-section="profiles">Trocar perfil / conta</button><button type="button" class="account-feature" data-account-guide><strong>Ajuda e guia de uso</strong><small>Orientações passo a passo para o seu perfil</small></button><a class="button account-feature" href="${esc(new URL("painel.html?demonstracao=1",location.href).href)}" target="_blank" rel="noopener"><strong>Treinamento</strong><small>Pratique em outra aba com dados fictícios</small></a>${C.demo?`<a class="button" href="${esc(new URL("painel.html",location.href).href)}">Sair da demonstração</a>`:'<button type="button" data-account-exit>Sair da conta</button>'}</nav></div></div>`;
 }
 function closeAccountMenu(focus=false){
  const toggle=$("#accountMenuToggle"),panel=$("#accountPopover");
@@ -7646,7 +7657,7 @@ function panelBarGroups() {
     if (!root) return [];
     const counts = new Map();
     const bars = [...root.children].flatMap(node => {
-      if (node.matches(".admin-heading,[hidden]") || (node.matches(".arena-page-actions") && !node.children.length)) return [];
+      if (node.matches(".admin-heading,.arena-weather-card,[hidden]") || (node.matches(".arena-page-actions") && !node.children.length)) return [];
       const known = selectors.find(([selector]) => node.matches(selector));
       const label = known?.[2] || node.getAttribute("aria-label") ||
         (isView ? node.querySelector(":scope > h2,:scope > h3,:scope > summary,:scope > .arena-list-heading h2,:scope > form > h2")?.textContent.trim() : "");
@@ -7869,9 +7880,11 @@ function applyPanelPin(prefs) {
   if(!admin)return;
   const bars=[...app.querySelectorAll("[data-custom-area],#arenaTopMatchMonitor")];
   const keyOf=bar=>bar.id==="arenaTopMatchMonitor"?"games":bar.dataset.customArea;
-  const saved=Object.hasOwn(prefs.barPins,section);
-  const key=saved?prefs.barPins[section]:
-    bars.find(bar=>bar.classList.contains("arena-weather-card")&&bar.classList.contains("is-pinned"))?.dataset.customArea;
+  const weather=bars.find(bar=>bar.classList.contains("arena-weather-card"));
+  const weatherPinned=prefs.barPins.weatherGlobal ??
+    (Object.values(prefs.barPins).includes("weather")||weather?.classList.contains("is-pinned"));
+  const screenPin=prefs.barPins[section];
+  const key=weather&&weatherPinned?"weather":screenPin==="weather"?null:screenPin;
   for(const bar of bars){
     const areaKey=keyOf(bar);
     const adjustable=!areaKey?.startsWith("title:");

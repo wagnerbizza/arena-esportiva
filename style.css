@@ -3697,3 +3697,49 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 #arenaGameBarSettings fieldset { min-inline-size:0; }
 #arenaGameBarSettings fieldset[hidden] { display:none; }
 #arenaExternalMiniForm { display:grid; gap:10px; margin-block:16px; }
+
+/* Arena: ações compactas do cabeçalho */
+.arena-compact-action-icon { display:none; }
+@media screen and (max-width:1050px) {
+  body[data-admin="true"] > header > .header-actions {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+  }
+  body[data-admin="true"] .header-actions > #sessionIdentity {
+    flex:1 0 100%;
+    max-width:100%;
+    justify-content:space-between;
+  }
+  body[data-admin="true"] .header-actions > [data-admin-header-share] { margin:0; position:relative; }
+  body[data-admin="true"] .header-actions :is(.preferences-entry,.arena-admin-public-link,#accountMenuToggle,[data-admin-header-share] > summary) {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    min-width:44px;
+    min-height:44px;
+    padding:8px;
+  }
+  body[data-admin="true"] .header-actions .arena-compact-action-icon { display:inline-flex; }
+  body[data-admin="true"] .header-actions :is(.arena-compact-action-label,.preferences-entry > span,[data-admin-header-share] > summary > span) {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
+  body[data-admin="true"] .header-actions > [data-admin-header-share] > .toolbar {
+    position:absolute;
+    inset-inline-end:0;
+    z-index:40;
+    width:min(17rem,calc(100vw - 32px));
+    padding:10px;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--panel);
+  }
+}
