@@ -20,7 +20,7 @@ foreach ($edit in $edits) {
     if ($app.Contains($after)) { continue }
     $at = $app.IndexOf($before,[StringComparison]::Ordinal)
     if ($at -lt 0 -or $app.IndexOf($before,$at+$before.Length,[StringComparison]::Ordinal) -ge 0) {
-        throw "Trecho diferente em $file: $($edit.before.Split([char]10)[0].Substring(0,[Math]::Min(90,$edit.before.Split([char]10)[0].Length))). Nenhum arquivo foi alterado."
+        throw "Trecho diferente em ${file}: $($edit.before.Split([char]10)[0].Substring(0,[Math]::Min(90,$edit.before.Split([char]10)[0].Length))). Nenhum arquivo foi alterado."
     }
     $app = $app.Remove($at,$before.Length).Insert($at,$after)
 }
