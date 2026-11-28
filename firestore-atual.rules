@@ -1,0 +1,2 @@
+﻿Get-Clipboard -Raw | Set-Content -LiteralPath .\firestore-atual.rules -Encoding UTF8
+powershell -NoProfile -ExecutionPolicy Bypass -File .\arena-organizar-painel-publico.ps1 -RulesFile .\firestore-atual.rules
