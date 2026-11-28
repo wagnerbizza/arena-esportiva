@@ -3485,3 +3485,8 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
   touch-action:none;
   user-select:none;
 }
+
+/* Arena: identidade no cabeçalho */
+.account-summary > .arena-header-role { display:block; margin-block-start:3px; }
+.account-summary > .arena-header-connection { display:block; margin-block-start:3px; }
+.account-summary > .arena-header-connection:empty { display:none; }
