@@ -2496,6 +2496,32 @@ function externalSportsPanel(manage){
  if(C.demo||manage&&!canManageExternal())return "";
  return `<section class="${manage?"card":"arena-mural-external"}" data-external-sports="${manage?"manage":"public"}" ${manage?"":"hidden"}></section>`;
 }
+function updateMuralMiniScore(data, today, age, live) {
+ const header=app.querySelector("[data-mural-public] .arena-mural-header");
+ if(!header)return;
+ const field=header.querySelector(".arena-mural-field");
+ let mini=header.querySelector(".arena-mural-mini");
+ const game=externalSports.scores&&data?.day===today&&age>=0&&age<=35*60000
+  ?data.games.find(item=>live.includes(item.status)&&Array.isArray(item.score)&&item.score.length===2&&item.score.every(Number.isInteger))
+  :null;
+ field.hidden=Boolean(game);
+ if(!game){mini?.remove();return;}
+ const link=new URL("https://www.google.com/search");
+ link.searchParams.set("q",[game.home,game.away,game.league,today,"placar ao vivo"].join(" "));
+ const score=game.score.join(" × ");
+ const time=game.status==="HT"?"Intervalo":game.status==="P"?"Pênaltis":Number.isInteger(game.minute)?game.minute+"′":"Em andamento";
+ const content=`<small>${esc(game.league)} · ${esc(time)} · ${esc(format(data.updatedAt))}</small><strong>${esc(game.home)} ${esc(score)} ${esc(game.away)}</strong><small>Acompanhar partida ↗</small>`;
+ if(!mini){
+  mini=document.createElement("a");
+  mini.className="arena-mural-mini";
+  mini.target="_blank";
+  mini.rel="noopener noreferrer";
+  header.append(mini);
+ }
+ mini.href=link.href;
+ if(mini.dataset.content!==content){mini.innerHTML=content;mini.dataset.content=content;}
+}
+
 function updateExternalSports(){
  const panel=app.querySelector("[data-external-sports]");if(!panel)return;
  const manage=panel.dataset.externalSports==="manage";
@@ -2507,6 +2533,8 @@ function updateExternalSports(){
  const fresh=data?.day===today;
  const age=data?.updatedAt?Date.now()-Date.parse(data.updatedAt):Infinity;
  const live=["1H","HT","2H","ET","BT","P","LIVE"];
+ if(!manage)updateMuralMiniScore(data,today,age,live);
+ if(!kinds.length)return;
  const scores=fresh&&data.games.length?data.games.map(game=>{
   const status=live.includes(game.status)?(age<=35*60000?"Em andamento":"Placar sem atualização recente"):
    ["FT","AET","PEN"].includes(game.status)?"Encerrado":({NS:"Agendado",TBD:"Horário a definir",PST:"Adiado",CANC:"Cancelado",SUSP:"Suspenso",INT:"Interrompido"}[game.status]||"Consulte a fonte");
@@ -2524,8 +2552,9 @@ function updateExternalSports(){
   panel.innerHTML=markup;panel.dataset.content=markup;
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
- if(kinds.includes("scores")&&!externalScoresRequest){
-  externalScoresRequest=fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
+ if(kinds.includes("scores")&&(!externalScoresRequest||Date.now()-externalScoresRequest>=60000)&&!document.hidden){
+  externalScoresRequest=Date.now();
+  fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
    .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
    .catch(()=>{}).finally(()=>updateExternalSports());
  }
@@ -2542,6 +2571,7 @@ document.addEventListener("click",event=>{
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.classList.contains("reduce-motion");
  rail.scrollBy({left:Number(button.dataset.externalStep)*distance,behavior:reduced?"instant":"smooth"});
 });
+setInterval(()=>{if(!admin&&!document.hidden&&externalSports.scores)updateExternalSports();},60000);
 function syncExternalSports(){
  const scope=cloud&&!C.demo?admin?(user?.uid||""):"public":"";
  if(scope!==externalSportsScope){

@@ -3641,3 +3641,37 @@ body[data-admin="true"] .header-actions { flex-wrap:wrap; }
     margin:8px 16px 16px;
   }
 }
+
+/* Arena: fixação no celular e mini placar externo */
+@media screen and (max-width:767px) {
+  body.arena-layout-v2.arena-central-ready > header { padding-top:12px; }
+  body.arena-central-ready main :is(.arena-weather-card,.arena-live-pinnable,.arena-audience-monitor,#arenaTopMatchMonitor).is-pinned {
+    position:relative !important;
+    inset-block-start:auto !important;
+  }
+  body.arena-central-ready:not(.arena-operation-page) main #arenaTopMatchMonitor.is-pinned,
+  body.arena-central-ready:not(.arena-operation-page):not(:has(#arenaTopMatchMonitor.is-pinned)) main .arena-weather-card.is-pinned,
+  body.arena-central-ready:not(.arena-operation-page):not(:has(#arenaTopMatchMonitor.is-pinned,.arena-weather-card.is-pinned)) main .arena-audience-monitor.is-pinned,
+  body.arena-central-ready:not(.arena-operation-page):not(:has(#arenaTopMatchMonitor.is-pinned,.arena-weather-card.is-pinned,.arena-audience-monitor.is-pinned)) main .arena-live-pinnable.is-pinned {
+    position:sticky !important;
+    inset-block-start:0 !important;
+    z-index:16;
+    max-block-size:33dvh;
+    overflow:auto;
+  }
+}
+.arena-mural-header { flex-wrap:wrap; gap:8px; }
+.arena-mural-mini {
+  display:grid;
+  min-inline-size:0;
+  max-inline-size:100%;
+  gap:4px;
+  padding:8px 12px;
+  border:1px solid var(--arena-mural-accent,var(--accent));
+  border-radius:10px;
+  color:var(--text);
+  text-decoration:none;
+  overflow-wrap:anywhere;
+}
+.arena-mural-mini:is(:hover,:focus-visible) { background:var(--control); }
+.arena-mural-mini small { color:var(--muted); }
