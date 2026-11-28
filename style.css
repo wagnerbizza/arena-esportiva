@@ -3424,7 +3424,14 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
 }
 
 /* Arena: busca e compartilhamento do painel publico */
-#arenaPublicSearch #publicMatchSearch { padding-inline-start:2.45rem; }
+#arenaPublicSearch #publicMatchSearch {
+  display:block;
+  padding-inline-start:2.45rem;
+}
+#arenaPublicSearch :is(#publicMatchSearch,button[type="submit"]) {
+  margin:0;
+  min-block-size:46px;
+}
 .public-header-actions > .arena-share-action { position:relative; margin:0; }
 .public-header-actions > .arena-share-action > .toolbar {
   position:absolute;
