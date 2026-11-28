@@ -3621,3 +3621,23 @@ body[data-admin="true"] .header-actions { flex-wrap:wrap; }
     margin-inline-end:52px;
   }
 }
+
+/* Arena: barras sem sobreposição no celular */
+@media screen and (max-width:767px) {
+  body.arena-central-ready > header #arenaMenuToggle:not([hidden]) {
+    position:static;
+    justify-self:start;
+    align-self:flex-start;
+  }
+  body.arena-central-ready main :is(.arena-weather-card,.arena-live-pinnable,.arena-audience-monitor,#arenaTopMatchMonitor).is-pinned {
+    position:relative;
+    inset-block-start:auto;
+    z-index:auto;
+  }
+  body.arena-central-ready #arenaPageNavigation {
+    position:static;
+    flex-direction:row;
+    justify-content:flex-end;
+    margin:8px 16px 16px;
+  }
+}
