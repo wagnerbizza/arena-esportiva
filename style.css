@@ -3452,3 +3452,36 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
     margin-block-start:6px;
   }
 }
+
+/* Arena: ordem pessoal das barras do painel */
+.admin-heading [data-organize-panel-bars] { min-height:44px; }
+.arena-panel-order-dialog {
+  width:min(34rem,calc(100% - 24px));
+  max-height:85dvh;
+  overflow:auto;
+  color:var(--text);
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:clamp(12px,3vw,22px);
+}
+.arena-panel-order-dialog::backdrop { background:#0009; }
+.arena-panel-order-dialog li {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:6px;
+  margin-block:6px;
+  overflow-wrap:anywhere;
+}
+.arena-panel-order-dialog ol { padding:0; }
+.arena-panel-order-dialog :is(button,.arena-order-grip) { min-block-size:44px; }
+.arena-panel-order-dialog li button { min-inline-size:44px; padding:4px; }
+.arena-order-grip {
+  display:grid;
+  place-items:center;
+  min-inline-size:44px;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+}

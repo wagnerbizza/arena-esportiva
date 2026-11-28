@@ -8,6 +8,7 @@ const D = window.Domain,
   C = trainingMode ? { ...window.CONFIG, demo: true } : window.CONFIG,
   M = window.SparkModel,
   admin = document.body.dataset.admin === "true";
+const panelBarDefaults = new WeakMap();
 let lastAudiencePing = 0;
 let publicAudienceStats = null, publicAudienceBusy = false;
 let publicAudienceReadError = "", publicAudienceWriteError = "";
@@ -2391,12 +2392,19 @@ function render() {
   const muralForm=canManageMural()&&section==="mural"&&muralScope===role+":"+user?.uid?$("#arenaMuralForm"):null;
   const muralConfig=muralForm?$("#arenaMuralSettings")?.closest("details"):null;
   const pageControls = arenaPageControls();
-  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p></div><span class="status">${C.demo ? "Demonstração" : role === "admin" ? "Administrador principal" : "Operador"}</span>${gameBarSettingsButton("title:"+section)}</div>`;
-  const liveSummary = section==="overview"?`${accountPendingBanner()}<div class="noprint">${liveStatusPanel("admin")}</div>`:"";
+  const weatherBar = document.querySelector(".arena-weather-card");
+  weatherBar?.remove();
+  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p></div><span class="status">${C.demo ? "Demonstração" : role === "admin" ? "Administrador principal" : "Operador"}</span>${gameBarSettingsButton("title:"+section)}${["admin","operator"].includes(role)?'<button type="button" data-organize-panel-bars>Organizar barras</button>':""}</div>`;
+  const liveSummary = section==="overview"?`${accountPendingBanner()}<div class="noprint" data-panel-live>${liveStatusPanel("admin")}</div>`:"";
   app.innerHTML = `${workspaceNavigation(sections)}${heading}${liveSummary}${floatingGameClock()}
     ${pageControls}${locationTrail()}${workspaceTools()}
     ${audienceMonitorBar()}${section==="overview"?muralQuickBar():""}
     <div id="view">${role==="operator" && section==="overview"?operatorStartPanel():""}${view()}</div>${relatedArenaScreens()}`;
+  if (weatherBar) {
+    panelBarDefaults.delete(weatherBar);
+    app.querySelector(".admin-heading").after(weatherBar);
+  }
+  applyPanelBarOrder();
   if(muralForm)$("#arenaMuralForm")?.replaceWith(muralForm);
   if(muralConfig)$("#arenaMuralSettings")?.closest("details").replaceWith(muralConfig);
   syncMural();syncExternalSports();
@@ -7494,6 +7502,126 @@ document.addEventListener("submit",async e=>{
 });
 
 // Preferências pessoais: não alteram a aparência global nem concedem permissões.
+function panelBarGroups() {
+  const view = app.querySelector(":scope > #view");
+  const selectors = [
+    [".arena-weather-card", "weather", "Previsão do tempo"],
+    ["[data-panel-live]", "live", "Situação dos jogos"],
+    ["#arenaTopMatchMonitor", "games", "Barra de jogos"],
+    [".arena-page-actions", "actions", "Atalhos da tela"],
+    ["[data-custom-area]", "", ""]
+  ];
+  function group(root, isView) {
+    if (!root) return [];
+    const counts = new Map();
+    const bars = [...root.children].flatMap(node => {
+      if (node.matches(".admin-heading,[hidden]") || (node.matches(".arena-page-actions") && !node.children.length)) return [];
+      const known = selectors.find(([selector]) => node.matches(selector));
+      const label = known?.[2] || node.getAttribute("aria-label") ||
+        (isView ? node.querySelector(":scope > h2,:scope > h3,:scope > summary,:scope > .arena-list-heading h2,:scope > form > h2")?.textContent.trim() : "");
+      if (!label) return [];
+      const key = known?.[1] || node.dataset.customArea || node.id || label;
+      let hash = 0;
+      for (const char of key) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+      const token = hash.toString(36);
+      const occurrence = counts.get(token) || 0;
+      counts.set(token, occurrence + 1);
+      return [{node, label, id: occurrence ? token + "-" + occurrence : token}];
+    });
+    bars.forEach((bar, index) => {
+      if (!panelBarDefaults.has(bar.node)) panelBarDefaults.set(bar.node, index);
+    });
+    return bars;
+  }
+  return [group(app, false), group(view, true)];
+}
+
+function applyPanelBarOrder(groups = panelBarGroups()) {
+  const saved = readPersonalTools().barOrder[section];
+  groups.forEach((bars, index) => {
+    const order = Array.isArray(saved?.[index]) ? saved[index] : [];
+    const rank = new Map(order.map((id, position) => [id, position]));
+    const sorted = bars.slice().sort((a,b) =>
+      (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) ||
+      panelBarDefaults.get(a.node) - panelBarDefaults.get(b.node));
+    if (sorted.every((bar, i) => bar.node === bars[i].node)) return;
+    const placeholders = bars.map(({node}) => {
+      const slot = document.createComment("posição da barra");
+      node.before(slot);
+      return slot;
+    });
+    placeholders.forEach((slot, i) => slot.replaceWith(sorted[i].node));
+  });
+}
+
+function openPanelBarOrder() {
+  const groups = panelBarGroups();
+  const trigger = app.querySelector("[data-organize-panel-bars]");
+  const dialog = document.createElement("dialog");
+  dialog.className = "arena-panel-order-dialog";
+  dialog.setAttribute("aria-labelledby", "arenaPanelOrderTitle");
+  dialog.innerHTML = `<h2 id="arenaPanelOrderTitle">Organizar barras</h2>
+    <p>Arraste pela alça ou use ↑ e ↓. A ordem vale para sua conta nesta tela.</p>
+    ${groups.map((bars, i) => bars.length ? `<h3>${i ? "Conteúdo da tela" : "Barras do painel"}</h3><ol>${bars.map(bar => `<li data-order-key="${bar.id}">
+    <span class="arena-order-grip" aria-hidden="true">⠿</span><span>${esc(bar.label)}</span>
+    <button type="button" data-order-step="-1" aria-label="Subir ${esc(bar.label)}">↑</button>
+    <button type="button" data-order-step="1" aria-label="Descer ${esc(bar.label)}">↓</button>
+    </li>`).join("")}</ol>` : `<ol hidden></ol>`).join("")}
+    <div class="toolbar"><button type="button" class="primary" data-order-save>Salvar ordem</button>
+    <button type="button" data-order-reset>Restaurar padrão</button>
+    <button type="button" data-order-close>Cancelar</button></div>`;
+  const screen = section, account = personalStorageKey();
+  const lists = [...dialog.querySelectorAll("ol")];
+  dialog.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.orderStep) {
+      const item = button.closest("li");
+      const previous = button.dataset.orderStep === "-1";
+      const neighbor = previous ? item.previousElementSibling : item.nextElementSibling;
+      if (neighbor) {
+        if (previous) neighbor.before(item);
+        else neighbor.after(item);
+        button.focus({preventScroll:true});
+      }
+      return;
+    }
+    if (button.hasAttribute("data-order-close")) { dialog.close(); return; }
+    if (section !== screen || personalStorageKey() !== account) { dialog.close(); return; }
+    const personal = readPersonalTools();
+    if (button.hasAttribute("data-order-reset")) delete personal.barOrder[screen];
+    else if (button.hasAttribute("data-order-save")) {
+      personal.barOrder[screen] = lists.map(list => [...list.children].map(item => item.dataset.orderKey));
+    } else return;
+    savePersonalTools(personal);
+    dialog.close();
+    applyPanelBarOrder();
+  });
+  let drag;
+  dialog.addEventListener("pointerdown", event => {
+    const grip = event.target.closest(".arena-order-grip");
+    if (!grip || !event.isPrimary || event.button !== 0) return;
+    drag = {item:grip.closest("li"), pointer:event.pointerId};
+    dialog.setPointerCapture(event.pointerId);
+  });
+  dialog.addEventListener("pointermove", event => {
+    if (drag?.pointer !== event.pointerId) return;
+    const target = document.elementFromPoint(event.clientX,event.clientY)?.closest("li");
+    if (!target || target === drag.item || target.parentElement !== drag.item.parentElement) return;
+    const rect = target.getBoundingClientRect();
+    if (event.clientY < rect.top + rect.height / 2) target.before(drag.item);
+    else target.after(drag.item);
+  });
+  dialog.addEventListener("lostpointercapture", () => { drag = null; });
+  dialog.addEventListener("close", () => { dialog.remove(); trigger?.focus({preventScroll:true}); }, {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+document.addEventListener("click", event => {
+  if (event.target.closest("[data-organize-panel-bars]") && admin && ["admin","operator"].includes(role)) openPanelBarOrder();
+});
+
 function personalCatalog() {
   if(!admin)return [["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"]].map(([id,label])=>({id,label,public:true}));
   const items=getShortcutCatalog();
@@ -7506,8 +7634,8 @@ function personalCatalog() {
 function personalStorageKey() { return "arena-personal-tools-v1:"+(admin?"central:":"publico:")+(trainingMode?"treino-"+role:user?.uid||"publico"); }
 function readPersonalTools() {
   try { const data=JSON.parse(localStorage.getItem(personalStorageKey())||"null")||{};
-    return {hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
-  } catch {return {hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
+    return {barOrder:data.barOrder && typeof data.barOrder==="object" && !Array.isArray(data.barOrder) ? data.barOrder : {},hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
+  } catch {return {barOrder:{},hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
 }
 function syncPersonalTools() {
   const account = admin && role && !C.demo && user?.uid;
@@ -7541,6 +7669,7 @@ function syncPersonalTools() {
       else button.removeAttribute("aria-disabled");
     }
     applySyncedInterface(personal);
+    if (app.querySelector(".admin-heading")) applyPanelBarOrder();
   },()=>{});
 }
 function applySyncedInterface(personal) {
