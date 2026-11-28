@@ -1612,7 +1612,43 @@ function showGameBarSettings(key="games") {
     dialog.remove();
     if(opener?.isConnected)opener.focus({preventScroll:true});
   },{once:true});
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);
+  dialog.show();
+  dialog.querySelector(".arena-close-x").focus({preventScroll:true});
+  const heading=dialog.querySelector(".arena-dialog-heading");
+  const listeners=new AbortController();
+  const options={signal:listeners.signal};
+  let drag;
+  function place(left,top){
+    const gap=8;
+    const width=document.documentElement.clientWidth;
+    const height=document.documentElement.clientHeight;
+    dialog.style.left=Math.max(gap,Math.min(left,width-dialog.offsetWidth-gap))+"px";
+    dialog.style.top=Math.max(gap,Math.min(top,height-dialog.offsetHeight-gap))+"px";
+    dialog.dataset.moved="";
+  }
+  heading.addEventListener("pointerdown",event=>{
+    if(!event.isPrimary||event.button!==0||event.target.closest("button"))return;
+    const rect=dialog.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};
+    heading.setPointerCapture(event.pointerId);
+  },options);
+  heading.addEventListener("pointermove",event=>{
+    if(drag?.id===event.pointerId)place(event.clientX-drag.x,event.clientY-drag.y);
+  },options);
+  heading.addEventListener("lostpointercapture",()=>{drag=null;},options);
+  window.addEventListener("resize",()=>{
+    if(!dialog.hasAttribute("data-moved"))return;
+    const rect=dialog.getBoundingClientRect();
+    place(rect.left,rect.top);
+  },options);
+  dialog.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&!event.defaultPrevented){
+      event.stopPropagation();
+      dialog.close();
+    }
+  },options);
+  dialog.addEventListener("close",()=>listeners.abort(),{once:true});
 }
 function floatingGameClock() {
   if (section === "operation" || (isOperationSection() && selected)) return "";

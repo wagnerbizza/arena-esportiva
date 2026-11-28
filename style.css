@@ -3530,3 +3530,31 @@ body[data-admin="true"] .header-actions { flex-wrap:wrap; }
 @media screen and (min-width:1100px) {
   .arena-central-ready #sessionIdentity > .account-summary { display:none; }
 }
+
+/* Arena: janela móvel e molduras dos seletores de cor */
+#arenaGameBarSettings {
+  position:fixed;
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%);
+  z-index:600;
+  margin:0;
+  max-height:calc(100dvh - 16px);
+  overflow:auto;
+  box-shadow:0 8px 28px #0006;
+}
+#arenaGameBarSettings[data-moved] { transform:none; }
+#arenaGameBarSettings .arena-dialog-heading {
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+}
+#arenaGameBarSettings .arena-dialog-heading:active { cursor:grabbing; }
+#arenaGameBarSettings input[type="color"] {
+  border:2px solid var(--text);
+  outline:1px solid var(--bg);
+  outline-offset:1px;
+}
+#arenaGameBarSettings input[type="color"]:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:3px;
+}
