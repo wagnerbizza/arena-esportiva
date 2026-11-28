@@ -3383,3 +3383,7 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
 }
 .arena-public-games-audience .public-audience-badge { margin:0; }
 
+
+.arena-external-team { display:grid; justify-items:center; gap:4px; min-width:0; }
+.arena-external-team img { inline-size:34px; block-size:34px; object-fit:contain; }
+.arena-external-score > a { display:inline-flex; align-items:center; min-block-size:44px; }

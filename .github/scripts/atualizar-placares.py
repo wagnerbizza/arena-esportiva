@@ -28,6 +28,7 @@ for item in data["response"]:
         continue
     rows.append({"league": competition, "round": league.get("round", ""),
                  "home": teams["home"]["name"], "away": teams["away"]["name"],
+                 "homeLogo": teams["home"].get("logo", ""), "awayLogo": teams["away"].get("logo", ""),
                  "date": fixture["date"], "status": fixture["status"]["short"],
                  "minute": fixture["status"].get("elapsed"),
                  "score": [goals["home"], goals["away"]]})

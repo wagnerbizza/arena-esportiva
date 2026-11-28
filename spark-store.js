@@ -1256,6 +1256,14 @@ export async function connectSpark({
   }
   const canPublishMural = () => isOwner() || (authorized() && (profile?.permissions || []).includes("muralPublish"));
   return {
+    watchWeatherAppearance(update) {
+      return F.onSnapshot(F.doc(database,"weatherAppearance","main"),snap=>update(snap.data()||null),()=>update(null));
+    },
+    async saveWeatherAppearance(values) {
+      if(!isOwner()&&!(authorized()&&(profile?.permissions||[]).includes("adjustBars")))
+        throw Error("Sem autorização para personalizar barras.");
+      await F.setDoc(F.doc(database,"weatherAppearance","main"),values);
+    },
     watchAudienceAppearance(update) {
       return F.onSnapshot(F.doc(database,"audienceAppearance","main"),snap=>update(snap.data()||{}),()=>update({}));
     },
