@@ -167,6 +167,16 @@
       gap:4px; padding-inline-end:60px;
     }
   }
+  /* Previsão compacta em todas as telas da Arena. */
+  .arena-weather-card > #arenaWeather:not([open]) > summary,
+  body:not([data-admin="true"]) .arena-weather-card > #arenaWeather:not([open]) > summary,
+  .demo-main .arena-weather-card #arenaWeather:not([open]) > summary {
+    min-height:52px;
+    padding-block:7px;
+    gap:4px 12px;
+  }
+  body[data-admin="false"] .arena-weather-card > .arena-weather-pin { display:none; }
+  body[data-admin="false"] .arena-weather-card > #arenaWeather > summary { padding-inline-end:12px; }
   @media print { .arena-weather-card { display:none !important; } }
  `;
  document.head.append(styles);
@@ -195,7 +205,7 @@
   button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v6l4 4v2H5v-2l4-4V3Zm3 12v6"/>' + (pinned ? '' : '<path d="M3 3l18 18"/>') + '</svg>';
  }
  function applyPins() {
-  const pinned = storage.read(pinKey) === true;
+  const pinned = isPublic || storage.read(pinKey) === true;
   weatherCard.classList.toggle('is-pinned', pinned);
   updatePin(pin, pinned, 'previsão do tempo');
   if (livePanel) {
