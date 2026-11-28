@@ -453,3 +453,32 @@ body .arena-op-strip .arena-op-monitor-tools > button {
   outline-offset:-2px;
   background:color-mix(in srgb,var(--panel) 82%,var(--accent));
 }
+
+/* Arena: controles da cabine ajustados à largura disponível */
+@media screen {
+  .arena-operation-workspace .arena-op-settings,
+  .arena-op-settings fieldset {
+    min-inline-size: 0;
+  }
+
+  .arena-op-settings .arena-op-order-row {
+    flex-wrap: wrap;
+  }
+
+  .arena-op-order-row > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .arena-op-settings button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @container arena-cabin (max-width: 720px) {
+    .arena-op-settings .arena-op-order-row > span {
+      flex-basis: 100%;
+    }
+  }
+}
