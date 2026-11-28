@@ -3422,3 +3422,26 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
 @media print {
   .arena-mural-scroll { max-block-size:none; overflow:visible; }
 }
+
+/* Arena: busca e compartilhamento do painel publico */
+#arenaPublicSearch #publicMatchSearch { padding-inline-start:2.45rem; }
+.public-header-actions > .arena-share-action { position:relative; margin:0; }
+.public-header-actions > .arena-share-action > .toolbar {
+  position:absolute;
+  z-index:40;
+  inset-inline-end:0;
+  inset-block-start:calc(100% + 6px);
+  width:min(18rem,calc(100vw - 32px));
+  margin:0;
+  padding:10px;
+  display:grid;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+@media(max-width:767px) {
+  .public-header-actions > .arena-share-action > .toolbar {
+    position:static;
+    margin-block-start:6px;
+  }
+}

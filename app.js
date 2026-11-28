@@ -2332,6 +2332,13 @@ function render() {
       search.focus({preventScroll:true});
       search.setSelectionRange(searchStart, searchEnd);
     }
+    const organization = document.querySelector('header a[href*="painel.html"]');
+    if (!C.demo && organization) {
+      const markup = shareEditionControls(publicEdition);
+      const share = organization.parentElement.querySelector(".arena-share-action");
+      if (!share) organization.insertAdjacentHTML("beforebegin", markup);
+      else if (Boolean(share.querySelector("[data-qr-logo]")) !== Boolean(state.settings.logo) && !share.open) share.outerHTML = markup;
+    }
     syncMural();syncExternalSports();
     app.querySelector(".arena-mural-scroll")?.scrollTo(0, muralScroll);
     $("#filter").value = publicFilter;
@@ -2522,7 +2529,7 @@ document.addEventListener("click",async event=>{
 });
 
 function publicPageHTML() {
-  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section><div class="arena-public-top"><form id="arenaPublicSearch" role="search"><label>Buscar partida<input id="publicMatchSearch" type="text" inputmode="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></label><button type="submit">Buscar</button></form>${C.demo ? "" : shareEditionControls(publicEdition)}</div>${liveStatusPanel("public")}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
+  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section><div class="arena-public-top"><form id="arenaPublicSearch" role="search"><label>Buscar partida<span class="arena-table-search-field"><span class="arena-table-search-icon" aria-hidden="true">${arenaIcon("search")}</span><input id="publicMatchSearch" type="text" inputmode="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></span></label><button type="submit">Buscar</button></form></div>${liveStatusPanel("public")}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
       D.SPORTS,
       (x) => x,
       (x) => x,
