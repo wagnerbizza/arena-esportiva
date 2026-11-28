@@ -3675,3 +3675,25 @@ body[data-admin="true"] .header-actions { flex-wrap:wrap; }
 }
 .arena-mural-mini:is(:hover,:focus-visible) { background:var(--control); }
 .arena-mural-mini small { color:var(--muted); }
+
+/* Arena: ajustes por contexto e fixação de barras */
+body[data-admin="true"] :is(.arena-game-bar-settings,.arena-game-bar-pin,.arena-weather-pin) { display:none !important; }
+body[data-admin="true"] #app :is(.arena-weather-card,#arenaTopMatchMonitor,.arena-audience-monitor) { padding-inline-end:12px; }
+body[data-admin="true"] #app .arena-weather-card[data-custom-area] > #arenaWeather > summary { padding-inline-end:12px; }
+body[data-admin="true"] #app :is(.arena-weather-card,#arenaTopMatchMonitor,.arena-audience-monitor).is-pinned:not([data-arena-pinned-bar]) {
+  position:relative !important;
+  inset-block-start:auto !important;
+  z-index:auto !important;
+  max-block-size:none;
+}
+body[data-admin="true"] #app [data-arena-pinned-bar] {
+  position:sticky !important;
+  inset-block-start:0 !important;
+  z-index:16 !important;
+  max-block-size:36dvh;
+  overflow:auto;
+}
+.arena-bar-settings-hint { color:var(--muted); }
+#arenaGameBarSettings fieldset { min-inline-size:0; }
+#arenaGameBarSettings fieldset[hidden] { display:none; }
+#arenaExternalMiniForm { display:grid; gap:10px; margin-block:16px; }

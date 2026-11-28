@@ -1508,17 +1508,7 @@ function colorSwatch(value,fallback){
   return rgb ? "#"+rgb.slice(1,4).map(n=>Number(n).toString(16).padStart(2,"0")).join("") : fallback;
 }
 function showGameBarSettings(key="games") {
-  if(!canAdjustBars())return;
-  if(key==="mural-display"){
-    if(!canManageMural())return;
-    const details=$("#arenaMuralSettings")?.closest("details");
-    if(details){
-      details.open=true;
-      details.scrollIntoView({block:"nearest"});
-      details.querySelector("summary").focus({preventScroll:true});
-    }
-    return;
-  }
+  if(!admin||!["admin","operator"].includes(role))return;
   if($("#arenaGameBarSettings")?.open)return;
   const dialog=document.createElement("dialog");
   dialog.id="arenaGameBarSettings";dialog.className="card";
@@ -1536,8 +1526,12 @@ function showGameBarSettings(key="games") {
   const background=colorSwatch(prefs.background||computed?.backgroundColor,"#14202b");
   const buttons=colorSwatch(prefs.buttons||(sample&&getComputedStyle(sample).backgroundColor),"#203442");
   const opener=document.activeElement;
+  const appearance=canAdjustBars();
+  const pinEnabled=Boolean(area)&&!key.startsWith("title:");
   dialog.innerHTML=`<div class="arena-dialog-heading"><h2 id="arenaGameBarSettingsTitle">${title}</h2><button type="button" class="arena-close-x" aria-label="Fechar" title="Fechar">×</button></div>
-  <form><div class="arena-settings-colors">
+  <form>
+  ${pinEnabled?`<label><input name="pinBar" type="checkbox" ${area.hasAttribute("data-arena-pinned-bar")?"checked":""}> Fixar esta barra no topo</label><p class="muted">Uma barra fixada por tela. Ao fixar outra, ela passa a ocupar o topo.</p>`:""}
+  <fieldset ${appearance?"":"hidden disabled"}><legend>Aparência e conteúdo</legend><div class="arena-settings-colors">
   <div class="arena-settings-color-row"><label for="arenaSettingsBorder">Cor da borda</label><input id="arenaSettingsBorder" name="color" type="color" value="${border}"></div>
   <div class="arena-settings-color-row"><label><input name="useBackground" type="checkbox" ${prefs.background?"checked":""}> <span>Personalizar fundo</span></label><input name="background" type="color" aria-label="Cor de fundo" value="${background}"></div>
   <div class="arena-settings-color-row"><label><input name="useButtons" type="checkbox" ${prefs.buttons?"checked":""}> <span>Personalizar botões</span></label><input name="buttons" type="color" aria-label="Cor dos botões" value="${buttons}"></div>
@@ -1555,7 +1549,7 @@ function showGameBarSettings(key="games") {
   <label>Movimento<select name="weatherMotion">${[["drift","Deslizar"],["pulse","Pulsar"],["off","Parado"]].map(([value,label])=>`<option value="${value}" ${(prefs.weatherMotion||"drift")===value?"selected":""}>${label}</option>`).join("")}</select></label>
   </fieldset>`:""}
   ${key==="games"?`<label><input name="hideLast" type="checkbox" ${prefs.hideLast?"checked":""}> Ocultar último lance</label>`:""}
-  <div class="toolbar"><button type="submit" class="primary">Salvar ajustes</button><button type="button" data-game-bar-reset>Restaurar padrão</button></div></form>`;
+  </fieldset><div class="toolbar"><button type="submit" class="primary">Salvar ajustes</button><button type="button" data-game-bar-reset>Restaurar padrão</button></div></form>`;
   dialog.querySelector(".arena-close-x").onclick=()=>dialog.close();
   const form=dialog.querySelector("form");
   let borderChanged=false;
@@ -1593,20 +1587,33 @@ function showGameBarSettings(key="games") {
     }catch(error){toast(error.message||"Não foi possível sincronizar o clima.",true);return false;}
     finally{button.disabled=false;}
   }
+  function savePin(restore=false){
+    if(!pinEnabled)return;
+    const prefs=readPersonalTools();
+    if(!restore && form.elements.pinBar.checked) prefs.barPins[section]=key;
+    else if(prefs.barPins[section]===key || area.hasAttribute("data-arena-pinned-bar")) prefs.barPins[section]=null;
+    savePersonalTools(prefs);
+    applyPanelPin(prefs);
+  }
   form.onsubmit=async event=>{
     event.preventDefault();event.stopPropagation();
+    if(!appearance){savePin();dialog.close();return;}
     if(key==="audience-monitor"&&!await saveAudienceAppearance({
       size:form.elements.eyeSize.valueAsNumber,seconds:form.elements.eyeSeconds.valueAsNumber,motion:form.elements.eyeMotion.checked
     }))return;
     const weather=key==="weather"?{iconSize:form.elements.iconSize.valueAsNumber,
       iconSeconds:form.elements.iconSeconds.valueAsNumber,weatherMotion:form.elements.weatherMotion.value}:null;
     if(weather&&!await saveWeatherBar(weather))return;
+    savePin();
     saveGameBar({color:borderChanged?form.elements.color.value:prefs.color||"",background:form.elements.useBackground.checked?form.elements.background.value:"",buttons:form.elements.useButtons.checked?form.elements.buttons.value:"",compact:form.elements.compact.checked,large:form.elements.large.checked,hideLast:form.elements.hideLast?.checked===true,...weather});
   };
   dialog.querySelector("[data-game-bar-reset]").onclick=async()=>{
+    if(!appearance){savePin(true);dialog.close();return;}
     if(key==="audience-monitor"&&!await saveAudienceAppearance({size:24,seconds:5,motion:true}))return;
     if(key==="weather"&&!await saveWeatherBar({iconSize:30,iconSeconds:3,weatherMotion:"drift"}))return;
-    saveGameBar({});
+    savePin(true);
+    if(appearance)saveGameBar({});
+    else dialog.close();
   };
   dialog.addEventListener("close",()=>{
     dialog.remove();
@@ -1647,6 +1654,9 @@ function showGameBarSettings(key="games") {
       event.stopPropagation();
       dialog.close();
     }
+  },options);
+  document.addEventListener("pointerdown",event=>{
+    if(!dialog.contains(event.target)&&!drag)dialog.close();
   },options);
   dialog.addEventListener("close",()=>listeners.abort(),{once:true});
 }
@@ -2089,7 +2099,7 @@ async function boot() {
   }
   render();
   try {
-    const { connectSpark } = await import("./spark-store.js?v=clima-compartilhado-1");
+    const { connectSpark } = await import("./spark-store.js?v=mini-placar-controles-1");
     cloud = await connectSpark({
       config: C,
       privateView: admin,
@@ -2439,7 +2449,7 @@ function render() {
   const pageControls = arenaPageControls();
   const weatherBar = document.querySelector(".arena-weather-card");
   weatherBar?.remove();
-  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p></div>${C.demo ? '<span class="status">Demonstração</span>' : ""}${["admin","operator"].includes(role)?'<button type="button" data-organize-panel-bars>Organizar barras</button>':""}${gameBarSettingsButton("title:"+section)}</div>`;
+  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p><p class="arena-bar-settings-hint">Para ajustar uma barra, clique com o botão direito, mantenha o dedo pressionado no celular ou use Shift+F10 com a barra em foco.</p></div>${C.demo ? '<span class="status">Demonstração</span>' : ""}${["admin","operator"].includes(role)?'<button type="button" data-organize-panel-bars>Organizar barras</button>':""}${gameBarSettingsButton("title:"+section)}</div>`;
   const liveSummary = section==="overview"?`${accountPendingBanner()}<div class="noprint" data-panel-live>${liveStatusPanel("admin")}</div>`:"";
   app.innerHTML = `${workspaceNavigation(sections)}${heading}${liveSummary}${floatingGameClock()}
     ${pageControls}${locationTrail()}${workspaceTools()}
@@ -2489,7 +2499,7 @@ const externalSportsConfig={
 };
 let audienceAppearance={size:24,seconds:5,motion:true};
 let externalScoreOffset=0;
-let externalSports={},externalSportsScope="",externalSportsStops=[],externalScoresRequest,externalScoresData;
+let externalMiniSettings={},externalSports={},externalSportsScope="",externalSportsStops=[],externalScoresRequest,externalScoresData;
 const canEditExternal=kind=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes(externalSportsConfig[kind].permission)));
 const canManageExternal=()=>Object.keys(externalSportsConfig).some(canEditExternal);
 function externalSportsPanel(manage){
@@ -2501,9 +2511,12 @@ function updateMuralMiniScore(data, today, age, live) {
  if(!header)return;
  const field=header.querySelector(".arena-mural-field");
  let mini=header.querySelector(".arena-mural-mini");
- const game=externalSports.scores&&data?.day===today&&age>=0&&age<=35*60000
-  ?data.games.find(item=>live.includes(item.status)&&Array.isArray(item.score)&&item.score.length===2&&item.score.every(Number.isInteger))
-  :null;
+ const games=externalSports.scores&&externalMiniSettings.miniEnabled!==false&&data?.day===today&&age>=0&&age<=35*60000
+  ?data.games.filter(item=>live.includes(item.status)&&Array.isArray(item.score)&&item.score.length===2&&item.score.every(Number.isInteger))
+  :[];
+ const preferred=externalMiniSettings.miniGame;
+ const game=games.find(item=>externalMiniGameKey(item)===preferred) ||
+  (externalMiniSettings.miniRotate===true&&games.length?games[Math.floor(Date.now()/15000)%games.length]:games[0]);
  field.hidden=Boolean(game);
  if(!game){mini?.remove();return;}
  const link=new URL("https://www.google.com/search");
@@ -2518,10 +2531,26 @@ function updateMuralMiniScore(data, today, age, live) {
   mini.rel="noopener noreferrer";
   header.append(mini);
  }
- mini.href=link.href;
+ const official=externalMiniSettings.miniLink;
+ mini.href=preferred===externalMiniGameKey(game)&&typeof official==="string"&&/^https:\/\//i.test(official)?official:link.href;
  if(mini.dataset.content!==content){mini.innerHTML=content;mini.dataset.content=content;}
 }
 
+function externalMiniGameKey(game){
+ return [game.home,game.away,game.date].join(" | ");
+}
+function externalMiniForm(data,today){
+ const options=data?.day===today?data.games:[];
+ const selected=externalMiniSettings.miniGame||"";
+ const extra=selected&&!options.some(game=>externalMiniGameKey(game)===selected)
+  ?`<option selected value="${esc(selected)}">${esc(selected)}</option>`:"";
+ return `<form id="arenaExternalMiniForm"><h3>Mini placar no mural</h3>
+ <label><input type="checkbox" name="miniEnabled" ${externalMiniSettings.miniEnabled===false?"":"checked"}> Exibir mini placar</label>
+ <label>Partida em destaque<select name="miniGame"><option value="">Seleção automática</option>${extra}${options.map(game=>`<option value="${esc(externalMiniGameKey(game))}" ${externalMiniGameKey(game)===selected?"selected":""}>${esc(game.home)} × ${esc(game.away)}</option>`).join("")}</select></label>
+ <label><input type="checkbox" name="miniRotate" ${externalMiniSettings.miniRotate?"checked":""}> Alternar jogos ao vivo quando não houver destaque</label>
+ <label>Link oficial da partida em destaque<input type="url" name="miniLink" maxlength="500" pattern="https://.+" value="${esc(externalMiniSettings.miniLink||"")}" placeholder="https://"></label>
+ <button type="submit">Salvar mini placar</button></form>`;
+}
 function updateExternalSports(){
  const panel=app.querySelector("[data-external-sports]");if(!panel)return;
  const manage=panel.dataset.externalSports==="manage";
@@ -2547,9 +2576,11 @@ function updateExternalSports(){
   search.searchParams.set("q",[game.home,game.away,game.league,data.day].join(" "));
   return `<article class="arena-external-score"><small>${esc(game.league)}${game.round?" · "+esc(game.round):""}</small><h4 class="arena-external-match">${teamBadge(game.home,game.homeLogo)}<b>${esc(score)}</b>${teamBadge(game.away,game.awayLogo)}</h4><p>${esc(status)}${game.status==="NS"&&game.date?" · "+esc(format(game.date)):""}${live.includes(game.status)&&age<=35*60000&&Number.isInteger(game.minute)?" · "+game.minute+"′":""}</p><a href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">Acompanhar partida ↗</a></article>`;
  }).join(""):`<p>${!data?"Placares indisponíveis no momento.":fresh?"Nenhuma partida publicada para hoje nas competições acompanhadas.":"Aguardando a atualização dos jogos de hoje."}</p>`;
- const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
+ const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${manage&&canEditExternal("scores")?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
  if(panel.dataset.content!==markup){
+  const draft=panel.querySelector("#arenaExternalMiniForm[data-dirty]");
   panel.innerHTML=markup;panel.dataset.content=markup;
+  if(draft)panel.querySelector("#arenaExternalMiniForm")?.replaceWith(draft);
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
  if(kinds.includes("scores")&&(!externalScoresRequest||Date.now()-externalScoresRequest>=60000)&&!document.hidden){
@@ -2571,7 +2602,29 @@ document.addEventListener("click",event=>{
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.classList.contains("reduce-motion");
  rail.scrollBy({left:Number(button.dataset.externalStep)*distance,behavior:reduced?"instant":"smooth"});
 });
-setInterval(()=>{if(!admin&&!document.hidden&&externalSports.scores)updateExternalSports();},60000);
+setInterval(()=>{if(!admin&&!document.hidden&&externalSports.scores)updateExternalSports();},15000);
+document.addEventListener("input",event=>{
+ event.target.closest("#arenaExternalMiniForm")?.setAttribute("data-dirty","");
+});
+document.addEventListener("submit",async event=>{
+ const form=event.target;
+ if(form.id!=="arenaExternalMiniForm")return;
+ event.preventDefault();
+ if(!canEditExternal("scores")||!cloud)return;
+ const button=form.querySelector("button[type=submit]");
+ if(button.disabled)return;
+ button.disabled=true;
+ const values=new FormData(form);
+ try{
+  const miniGame=String(values.get("miniGame")||"");
+  const miniLink=String(values.get("miniLink")||"").trim();
+  if(miniLink&&!miniGame)throw Error("Escolha a partida que usará o link oficial.");
+  await cloud.saveExternalMiniScore({miniEnabled:values.has("miniEnabled"),miniRotate:values.has("miniRotate"),miniGame,miniLink},externalSports.scores);
+  form.removeAttribute("data-dirty");
+  toast("Mini placar atualizado.");
+ }catch(error){toast(error.message||"Não foi possível salvar o mini placar.",true);}
+ finally{button.disabled=false;}
+});
 function syncExternalSports(){
  const scope=cloud&&!C.demo?admin?(user?.uid||""):"public":"";
  if(scope!==externalSportsScope){
@@ -2589,8 +2642,9 @@ function syncExternalSports(){
    root.style.setProperty("--arena-eye-seconds",Math.min(20,Math.max(1,Number(audienceAppearance.seconds)||5))+"s");
    root.toggleAttribute("data-arena-eye-still",audienceAppearance.motion===false);
   }));
-  if(scope)for(const kind of Object.keys(externalSportsConfig))externalSportsStops.push(cloud.watchExternalSports(kind,enabled=>{
+  if(scope)for(const kind of Object.keys(externalSportsConfig))externalSportsStops.push(cloud.watchExternalSports(kind,(enabled,config)=>{
    if(scope!==externalSportsScope)return;
+   if(kind==="scores")externalMiniSettings=config||{};
    externalSports[kind]=enabled;updateExternalSports();
    if(!admin&&kind==="news")showMuralSlide();
   }));
@@ -6100,7 +6154,9 @@ function muralQuickBar(){
 }
 document.addEventListener("click",event=>{
  if(!event.target.closest("[data-mural-open-config]")||!canManageMural()||!canAdjustBars())return;
- section="mural";selected="";render();showGameBarSettings("mural-display");
+ section="mural";selected="";render();
+ const details=$("#arenaMuralSettings")?.closest("details");
+ if(details){details.open=true;details.scrollIntoView({block:"nearest"});details.querySelector("summary").focus({preventScroll:true});}
 });
 function muralSettingsForm(){
  if(!canAdjustBars())return "";
@@ -7635,7 +7691,7 @@ function openPanelBarOrder() {
   const dialog = document.createElement("dialog");
   dialog.className = "arena-panel-order-dialog";
   dialog.setAttribute("aria-labelledby", "arenaPanelOrderTitle");
-  dialog.innerHTML = `<h2 id="arenaPanelOrderTitle">Organizar barras</h2>
+  dialog.innerHTML = `<div class="arena-dialog-heading"><h2 id="arenaPanelOrderTitle">Organizar barras</h2><button type="button" class="arena-close-x" data-order-close aria-label="Fechar">×</button></div>
     <p>Arraste pela alça ou use ↑ e ↓. A ordem vale para sua conta nesta tela.</p>
     ${groups.map((bars, i) => bars.length ? `<h3>${i ? "Conteúdo da tela" : "Barras do painel"}</h3><ol>${bars.map(bar => `<li data-order-key="${bar.id}">
     <span class="arena-order-grip" aria-hidden="true">⠿</span><span>${esc(bar.label)}</span>
@@ -7688,6 +7744,11 @@ function openPanelBarOrder() {
     else target.after(drag.item);
   });
   dialog.addEventListener("lostpointercapture", () => { drag = null; });
+  dialog.addEventListener("click",event=>{
+    if(event.target!==dialog)return;
+    const rect=dialog.getBoundingClientRect();
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
+  });
   dialog.addEventListener("close", () => { dialog.remove(); trigger?.focus({preventScroll:true}); }, {once:true});
   document.body.append(dialog);
   dialog.showModal();
@@ -7709,8 +7770,8 @@ function personalCatalog() {
 function personalStorageKey() { return "arena-personal-tools-v1:"+(admin?"central:":"publico:")+(trainingMode?"treino-"+role:user?.uid||"publico"); }
 function readPersonalTools() {
   try { const data=JSON.parse(localStorage.getItem(personalStorageKey())||"null")||{};
-    return {barOrder:data.barOrder && typeof data.barOrder==="object" && !Array.isArray(data.barOrder) ? data.barOrder : {},hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
-  } catch {return {barOrder:{},hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
+    return {barPins:data.barPins && typeof data.barPins==="object" && !Array.isArray(data.barPins)?data.barPins:{},barOrder:data.barOrder && typeof data.barOrder==="object" && !Array.isArray(data.barOrder) ? data.barOrder : {},hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
+  } catch {return {barPins:{},barOrder:{},hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
 }
 function syncPersonalTools() {
   const account = admin && role && !C.demo && user?.uid;
@@ -7793,16 +7854,32 @@ function personalTopShortcuts() {
   return `<section class="personal-shortcuts noprint" aria-label="Meus atalhos"><div class="toolbar"><strong>Meus atalhos</strong>${data.pins.map(id=>button(id)).join("")}<button type="button" data-personal-settings class="arena-icon-action">${arenaIcon("star")}<span>Escolher atalhos e favoritos</span></button>${admin?'<a class="button" href="./index.html" target="_blank" rel="noopener">Painel público ↗</a>':""}</div>${data.favorites.length?`<div class="toolbar" aria-label="Favoritos">${data.favorites.map(id=>button(id,true)).join("")}</div>`:""}<small>Clique com o botão direito ou mantenha pressionado um atalho para ajustar. Use Escolher atalhos e favoritos para organizar a barra.</small></section>`;
 }
 function personalTarget(el) {
-  if(!canAdjustBars())return null;
+  if(!admin||!["admin","operator"].includes(role))return null;
   if(el?.closest?.("#arenaTopMatchMonitor"))return {id:"game-bar:games"};
   const area=el?.closest?.("[data-custom-area]");
   if(area && !el.closest("button[data-section],button[data-public-area],input,select,textarea"))
     return {id:"game-bar:"+area.dataset.customArea};
+  if(!canAdjustBars())return null;
   const b=el?.closest?.("button[data-section],button[data-public-area]");
   if (!b && el?.closest?.(".personal-shortcuts")) return {id:null};
   if(!b)return null;const id=admin?b.dataset.section:b.dataset.publicArea;
   return personalCatalog().some(item=>item.id===id)?{button:b,id}:null;
 }
+function applyPanelPin(prefs) {
+  if(!admin)return;
+  const bars=[...app.querySelectorAll("[data-custom-area],#arenaTopMatchMonitor")];
+  const keyOf=bar=>bar.id==="arenaTopMatchMonitor"?"games":bar.dataset.customArea;
+  const saved=Object.hasOwn(prefs.barPins,section);
+  const key=saved?prefs.barPins[section]:
+    bars.find(bar=>bar.classList.contains("arena-weather-card")&&bar.classList.contains("is-pinned"))?.dataset.customArea;
+  for(const bar of bars){
+    const areaKey=keyOf(bar);
+    const adjustable=!areaKey?.startsWith("title:");
+    bar.toggleAttribute("data-arena-pinned-bar",adjustable&&Boolean(key)&&areaKey===key);
+    if(adjustable&&!bar.hasAttribute("tabindex"))bar.tabIndex=0;
+  }
+}
+
 function applyPersonalColors() {
   const prefs=readPersonalTools(), colors=prefs.colors;
   applyGameBarPreferences(prefs.gameBar);
@@ -7814,6 +7891,7 @@ function applyPersonalColors() {
   }
   for(const area of document.querySelectorAll("[data-custom-area]"))
     applyGameBarPreferences(prefs.customAreas[area.dataset.customArea]||{},area);
+  applyPanelPin(prefs);
   document.body.style.setProperty("--arena-user-rail",sidebarWidth(prefs.width)+"px");
   const panel=app.querySelector(".arena-ui-customization");
   if(panel){panel.style.setProperty("--arena-tools-tint",prefs.panelColor||"var(--line)");panel.dataset.align=prefs.panelAlign;}

@@ -1273,13 +1273,22 @@ export async function connectSpark({
       await F.setDoc(F.doc(database,"audienceAppearance","main"),values);
     },
     watchExternalSports(kind,update) {
-      return F.onSnapshot(F.doc(database,"externalSports",kind),snapshot=>update(snapshot.data()?.enabled===true),()=>update(false));
+      return F.onSnapshot(F.doc(database,"externalSports",kind),snapshot=>update(snapshot.data()?.enabled===true,snapshot.data()||{}),()=>update(false,{}));
     },
     async setExternalSports(kind,enabled) {
       const permission={scores:"externalScores",news:"externalNews"}[kind];
       if(!permission||!(isOwner()||(authorized()&&(profile?.permissions||[]).includes(permission))))
         throw Error("Sem autorização para esta publicação.");
-      await F.setDoc(F.doc(database,"externalSports",kind),{enabled});
+      await F.setDoc(F.doc(database,"externalSports",kind),{enabled},{merge:true});
+    },
+    async saveExternalMiniScore(values,enabled) {
+      if(!(isOwner()||(authorized()&&(profile?.permissions||[]).includes("externalScores"))))
+        throw Error("Sem autorização para configurar o mini placar.");
+      const ref=F.doc(database,"externalSports","scores");
+      await F.runTransaction(database,async tx=>{
+        const current=await tx.get(ref);
+        tx.set(ref,current.exists()?values:{enabled:enabled===true,...values},{merge:true});
+      });
     },
     watchMuralSettings(update) {
       return F.onSnapshot(F.doc(database,"muralDisplay","main"),snap=>update(snap.data()||{}),()=>{});
