@@ -2543,10 +2543,16 @@ function updateMuralMiniScore(data, today, age, live) {
   header.append(mini);
  }
  const official=externalMiniSettings.miniLink;
+ const width=externalMiniSettings.miniWidth;
+ mini.style.setProperty("--arena-mini-width",(Number.isInteger(width)&&width>=180&&width<=480?width:280)+"px");
  mini.href=preferred===externalMiniGameKey(game)&&typeof official==="string"&&/^https:\/\//i.test(official)?official:link.href;
  if(mini.dataset.content!==content){mini.innerHTML=content;mini.dataset.content=content;}
 }
 
+function externalMiniRefreshSeconds(){
+ const seconds=externalMiniSettings.miniRefreshSeconds;
+ return [15,30,60].includes(seconds)?seconds:30;
+}
 function externalMiniGameKey(game){
  return [game.home,game.away,game.date].join(" | ");
 }
@@ -2560,6 +2566,9 @@ function externalMiniForm(data,today){
  <label>Partida em destaque<select name="miniGame"><option value="">Seleção automática</option>${extra}${options.map(game=>`<option value="${esc(externalMiniGameKey(game))}" ${externalMiniGameKey(game)===selected?"selected":""}>${esc(game.home)} × ${esc(game.away)}</option>`).join("")}</select></label>
  <label><input type="checkbox" name="miniRotate" ${externalMiniSettings.miniRotate?"checked":""}> Alternar jogos ao vivo quando não houver destaque</label>
  <label>Link oficial da partida em destaque<input type="url" name="miniLink" maxlength="500" pattern="https://.+" value="${esc(externalMiniSettings.miniLink||"")}" placeholder="https://"></label>
+ <label>Largura do mini placar (px)<input type="number" name="miniWidth" min="180" max="480" required value="${esc(externalMiniSettings.miniWidth??280)}"></label>
+ <label>Verificar novos placares<select name="miniRefreshSeconds">${[15,30,60].map(seconds=>`<option value="${seconds}" ${externalMiniRefreshSeconds()===seconds?"selected":""}>${seconds} segundos</option>`).join("")}</select></label>
+ <p class="muted">O mural procura novos dados nesse intervalo. A coleta na API é feita pelo GitHub Actions.</p>
  <button type="submit">Salvar mini placar</button></form>`;
 }
 function updateExternalSports(){
@@ -2594,7 +2603,7 @@ function updateExternalSports(){
   if(draft)panel.querySelector("#arenaExternalMiniForm")?.replaceWith(draft);
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
- if(kinds.includes("scores")&&(!externalScoresRequest||Date.now()-externalScoresRequest>=60000)&&!document.hidden){
+ if(kinds.includes("scores")&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&!document.hidden){
   externalScoresRequest=Date.now();
   fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
    .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
@@ -2630,7 +2639,8 @@ document.addEventListener("submit",async event=>{
   const miniGame=String(values.get("miniGame")||"");
   const miniLink=String(values.get("miniLink")||"").trim();
   if(miniLink&&!miniGame)throw Error("Escolha a partida que usará o link oficial.");
-  await cloud.saveExternalMiniScore({miniEnabled:values.has("miniEnabled"),miniRotate:values.has("miniRotate"),miniGame,miniLink},externalSports.scores);
+  await cloud.saveExternalMiniScore({miniEnabled:values.has("miniEnabled"),miniRotate:values.has("miniRotate"),
+   miniGame,miniLink,miniWidth:Number(values.get("miniWidth")),miniRefreshSeconds:Number(values.get("miniRefreshSeconds"))},externalSports.scores);
   form.removeAttribute("data-dirty");
   toast("Mini placar atualizado.");
  }catch(error){toast(error.message||"Não foi possível salvar o mini placar.",true);}

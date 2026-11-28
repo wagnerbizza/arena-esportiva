@@ -3743,3 +3743,17 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
     background:var(--panel);
   }
 }
+
+/* Arena: largura configurável do mini placar */
+.arena-mural-mini {
+  inline-size:min(100%,var(--arena-mini-width,280px));
+  margin-block-end:10px;
+  padding:10px 14px;
+}
+.arena-mural-mini strong {
+  font-size:1.12em;
+  line-height:1.3;
+}
+@media (max-width:480px) {
+  .arena-mural-mini { flex:0 1 100%; }
+}
