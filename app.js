@@ -2322,8 +2322,18 @@ function render() {
     return;
   }
   if (!admin) {
+    const muralScroll = app.querySelector(".arena-mural-scroll")?.scrollTop || 0;
+    const searchFocused = document.activeElement?.id === "publicMatchSearch";
+    const searchEnd = searchFocused ? document.activeElement.selectionEnd : null;
+    const searchStart = searchFocused ? document.activeElement.selectionStart : null;
     app.innerHTML = publicPageHTML();
+    if (searchFocused) {
+      const search = $("#publicMatchSearch");
+      search.focus({preventScroll:true});
+      search.setSelectionRange(searchStart, searchEnd);
+    }
     syncMural();syncExternalSports();
+    app.querySelector(".arena-mural-scroll")?.scrollTo(0, muralScroll);
     $("#filter").value = publicFilter;
     if (state.settings.banner)
       $("#hero").style.backgroundImage =
@@ -2512,7 +2522,7 @@ document.addEventListener("click",async event=>{
 });
 
 function publicPageHTML() {
-  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section>${C.demo ? "" : shareEditionControls(publicEdition)}${liveStatusPanel("public")}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
+  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section><div class="arena-public-top"><form id="arenaPublicSearch" role="search"><label>Buscar partida<input id="publicMatchSearch" type="text" inputmode="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></label><button type="submit">Buscar</button></form>${C.demo ? "" : shareEditionControls(publicEdition)}</div>${liveStatusPanel("public")}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
       D.SPORTS,
       (x) => x,
       (x) => x,
@@ -2521,7 +2531,7 @@ function publicPageHTML() {
 function publicMatches(filter) {
   const list = state.matches.filter(m=>(!filter||m.sport===filter)&&
     matchesSearch(searchText(publicMatchQuery),[m.competition,m.sport,m.status,m.place,format(m.date),...[m.home,m.away].map(id=>{const t=team(id);return [t.name,t.short,t.category];})])&&
-    (publicArea==="live"?m.status==="Ao vivo":publicArea==="schedule"?["Agendada","Adiada"].includes(m.status):publicArea==="results"?finalStatuses.includes(m.status):!finalStatuses.includes(m.status)));
+    (publicArea==="live"?m.status==="Ao vivo":publicArea==="schedule"?["Agendada","Adiada"].includes(m.status):publicArea==="results"?finalStatuses.includes(m.status):publicArea==="search"||!finalStatuses.includes(m.status)));
   return list.length
     ? list
         .slice()
@@ -2532,7 +2542,9 @@ function publicMatches(filter) {
         )
         .map((m) => matchCard(m))
         .join("")
-     : publicArea==="active"
+     : publicArea==="search"
+      ? empty("Nenhuma partida encontrada para esta busca.")
+      : publicArea==="active"
       ? `<section class="card public-empty-state"><h3>Nenhum jogo atual nesta seleção</h3><p>Não há partidas agendadas, em andamento ou interrompidas${filter?" nesta modalidade":""}${publicMatchQuery?" com esses termos":""}. Consulte os jogos concluídos em Resultados.</p><button type="button" class="primary" data-public-area="results">Ver resultados</button></section>`
       : empty("Nenhuma partida publicada para esta seleção.");
 }
@@ -5838,7 +5850,7 @@ function publicChallenge(){
 }
 const canManageMural=()=>!C.demo && (role==="admin" || (role==="operator" && operatorPermissions.includes("muralPublish")));
 let muralRows=[], muralStop, muralScope="", muralError="", muralLoaded=false, muralEditing="", muralBusy=false;
-const muralDefaults={title:"Bem-vindo à Arena!",subtitle:"Acompanhe placares, próximos jogos e recados da comunidade.",seconds:10,accent:"#15c3ed",auto:true,results:true,agenda:true,partners:true,news:false,sequence:"interleave",transition:"random",ballMotion:"random",ballSeconds:3};
+const muralDefaults={title:"Bem-vindo à Arena!",subtitle:"Acompanhe placares, próximos jogos e recados da comunidade.",seconds:10,accent:"#15c3ed",auto:true,results:true,agenda:true,partners:true,news:false,sequence:"interleave",transition:"random",ballMotion:"random",ballSeconds:3,viewportHeight:360,maxItems:12};
 let muralNews=[],muralNewsRequested=false;
 let muralSettings={...muralDefaults},muralSettingsStop,muralSlide=0,muralPaused=false,muralNext=0;
 const muralMotion=matchMedia("(prefers-reduced-motion: reduce)");
@@ -5846,6 +5858,7 @@ function muralPublicCard(){
  return C.demo?"":`<section class="card" data-mural-public aria-labelledby="arenaMuralTitle">
    <div class="arena-mural-header"><h2 id="arenaMuralTitle">Mural da Arena</h2>
    <span class="arena-mural-field" aria-hidden="true"><i></i></span></div>
+   <div class="arena-mural-scroll" role="region" aria-label="Conteúdo do mural" tabindex="0">
    <h3 class="arena-mural-school-heading">Arena escolar · Jogos e recados</h3>
    <div data-mural-slide aria-live="off"></div>
    <div class="toolbar" data-mural-controls hidden>
@@ -5855,6 +5868,8 @@ function muralPublicCard(){
     <button type="button" data-mural-pause>Pausar</button>
    </div>
    ${externalSportsPanel(false)}
+   <details class="arena-mural-locations"><summary>Esporte em diferentes locais</summary><p>O local aparece nos detalhes de cada partida. Consulte a agenda para acompanhar os próximos jogos.</p><button type="button" data-public-area="schedule">Ver agenda escolar</button></details>
+   </div>
  </section>`;
 }
 function setMuralBallPath(ball){
@@ -5871,10 +5886,11 @@ function muralSlides(){
  const messages=muralRows.filter(row=>!muralDate(row)||muralDate(row)>now)
   .sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
  const matches=state.matches.filter(match=>!match.publicHidden&&!match.testData);
- const notices=messages.map(row=>({...row,label:row.pinned?"Recado em destaque":"Recado"}));
+ const maxItems=muralSettings.maxItems;
+ const notices=messages.slice(0,maxItems).map(row=>({...row,label:row.pinned?"Recado em destaque":"Recado"}));
  const slides=[{label:"Boas-vindas",title:muralSettings.title,body:muralSettings.subtitle}];
  let shownGames=0;
- const news=muralSettings.news&&externalSports.news?muralNews.map(article=>({label:"Notícia · Agência Brasil",title:article.title,body:"",media:{link:article.url}})):[];
+ const news=muralSettings.news&&externalSports.news?muralNews.slice(0,maxItems).map(article=>({label:"Notícia · Agência Brasil",title:article.title,body:"",media:{link:article.url}})):[];
  const interleave=muralSettings.sequence==="interleave";
  if(muralSettings.sequence!=="games")slides.push(...(interleave?notices.slice(0,1):notices),...news);
  for(const [label,statuses,enabled] of [
@@ -5886,7 +5902,7 @@ function muralSlides(){
   const scheduled=label==="Agenda";
   const games=matches.filter(match=>statuses.includes(match.status)).sort((a,b)=>
    scheduled?String(a.date).localeCompare(String(b.date)):String(b.date).localeCompare(String(a.date)));
-  for(const match of games){
+  for(const match of (label==="Ao vivo"?games:games.slice(0,maxItems))){
    slides.push({label:scheduled?match.status:label,
     teams:[name(match.home),name(match.away)],score:scheduled?"×":gameResult(match).join(" × "),
     body:[matchSportLabel(match),match.competition,match.date?format(match.date):"",match.place].filter(Boolean).join(" · ")});
@@ -5907,6 +5923,7 @@ function showMuralSlide(step=0,announce=false){
  const row=slides[muralSlide], content=box.querySelector("[data-mural-slide]");
  const scoreboard=row.teams?`<div class="arena-mural-score"><strong>${esc(row.teams[0])}</strong><b>${esc(row.score)}</b><strong>${esc(row.teams[1])}</strong></div><p class="muted">${esc(row.body)}</p>`:"";
  const markup=`<div class="arena-mural-frame"><p class="tag">${esc(row.label)}</p>${scoreboard||muralMediaMarkup(row)}${row.partners?`<div class="arena-partners">${row.partners.flatMap(group=>group.logos.map(url=>`<img src="${esc(url)}" alt="${esc(group.label)}" loading="lazy" referrerpolicy="no-referrer">`)).join("")}</div>`:""}</div>`;
+ box.style.setProperty("--arena-mural-height", muralSettings.viewportHeight+"px");
  box.style.setProperty("--arena-mural-accent",/^#[0-9a-f]{6}$/i.test(muralSettings.accent)?muralSettings.accent:muralDefaults.accent);
  if(announce)content.setAttribute("aria-live","polite");
  else if(step)content.setAttribute("aria-live","off");
@@ -5997,7 +6014,7 @@ document.addEventListener("click",event=>{
 });
 function muralSettingsForm(){
  if(!canAdjustBars())return "";
- const fields=[["auto","Rodízio automático"],["results","Mostrar todos os resultados"],["agenda","Mostrar agenda"],["partners","Mostrar parceiros"],["news","Mostrar notícias da Agência Brasil"]];
+ const fields=[["auto","Rodízio automático"],["results","Mostrar resultados escolares"],["agenda","Mostrar agenda"],["partners","Mostrar parceiros"],["news","Mostrar notícias da Agência Brasil"]];
  return `<section class="card arena-mural-config" data-custom-area="mural-display"><div class="arena-list-heading"><h2>Rodízio do mural</h2>${gameBarSettingsButton("mural-display")}</div><details><summary>Configurar visor público</summary><form id="arenaMuralSettings">
  <label>Mensagem de boas-vindas<input name="title" maxlength="100" required value="${esc(muralSettings.title)}"></label>
  <label>Descrição<input name="subtitle" maxlength="220" required value="${esc(muralSettings.subtitle)}"></label>
@@ -6006,6 +6023,9 @@ function muralSettingsForm(){
  <label>Transição<select name="transition">${([["random","Variar efeitos"],["fade","Desvanecer"],["rise","Subir"],["slide","Deslizar"],["none","Sem efeito"]]).map(([value,label])=>`<option value="${value}" ${muralSettings.transition===value?"selected":""}>${label}</option>`).join("")}</select></label>
  <label>Movimento da bola<select name="ballMotion">${[["random","Aleatório"],["horizontal","Horizontal"],["off","Parada"]].map(([value,label])=>`<option value="${value}" ${muralSettings.ballMotion===value?"selected":""}>${label}</option>`).join("")}</select></label>
  <label>Segundos por percurso da bola<input name="ballSeconds" type="number" min="1" max="15" required value="${esc(muralSettings.ballSeconds)}"></label>
+ <label>Altura da área rolável (px)<input name="viewportHeight" type="number" min="220" max="640" required value="${esc(muralSettings.viewportHeight)}"></label>
+ <label>Máximo de itens por categoria no rodízio<input name="maxItems" type="number" min="1" max="50" required value="${esc(muralSettings.maxItems)}"></label>
+ <p class="muted">O limite vale para recados, notícias, agenda e resultados no rodízio. As partidas ao vivo e a área Acompanhe os jogos continuam completas.</p>
  <label>Cor do visor<input name="accent" type="color" value="${esc(muralSettings.accent)}"></label>
  ${fields.map(([id,label])=>`<label class="confirmation-check"><input type="checkbox" name="${id}" ${muralSettings[id]?"checked":""}> ${label}</label>`).join("")}
  <div class="toolbar"><button type="submit" class="primary">Salvar visor</button><button type="button" data-mural-settings-default>Restaurar valores padrão</button></div>
@@ -6346,7 +6366,7 @@ function publicHubContent(){
  if(publicArea==="teams")return publicTeamsPanel();
  if(publicArea==="fun")return fanZone();
  if(publicArea==="standings")return standingsPanel()||empty("As disputas estarão disponíveis quando houver partidas publicadas.");
- return `${publicArea==="active"?'<p class="muted">Partidas encerradas, homologadas e canceladas ficam em <strong>Resultados</strong>.</p>':""}<label class="list-search">Buscar partida<input id="publicMatchSearch" type="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></label><div id="publicMatches" class="grid">${publicMatches(publicFilter)}</div>${publicArea==="active"?'<section class="card public-locations"><h2>Esporte em diferentes locais</h2><p>Veja o local informado em cada partida. Use a modalidade, a agenda e os jogos ao vivo para acompanhar os eventos publicados pela organização.</p></section>':""}`;
+ return `${publicArea==="active"?'<p class="muted">Partidas encerradas, homologadas e canceladas ficam em <strong>Resultados</strong>.</p>':""}${publicArea==="search"?'<h3>Resultados da busca</h3>':""}<div id="publicMatches" class="grid">${publicMatches(publicFilter)}</div>`;
 }
 function publicNews(){
  return `<div class="arena-news-grid"><section class="card"><h2>Manchetes esportivas</h2><p>Agência Brasil · Esportes</p><arena-news>Carregando manchetes…</arena-news><a class="button" href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Ler na Agência Brasil</a></section><section class="card"><h2>Comunicados oficiais</h2><p>Programas e iniciativas do Ministério do Esporte.</p><a class="button" href="https://www.gov.br/esporte/pt-br/assuntos/noticias" target="_blank" rel="noopener noreferrer">Ler no Ministério do Esporte</a></section></div>`;
@@ -7917,6 +7937,15 @@ document.addEventListener("click",async e=>{
     }
   }, true);
 }
+
+document.addEventListener("submit",event=>{
+  if(admin || event.target.id!=="arenaPublicSearch")return;
+  event.preventDefault();
+  publicMatchQuery=event.target.elements.namedItem("publicMatchSearch").value;
+  publicArea=publicMatchQuery.trim()?"search":"active";
+  render();
+  requestAnimationFrame(()=>scrollBelowPinnedCards($("#publicHubContent")));
+});
 
 document.addEventListener("input",event=>{
   if(admin || event.target.id!=="publicMatchSearch")return;

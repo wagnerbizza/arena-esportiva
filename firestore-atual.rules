@@ -762,7 +762,7 @@ service cloud.firestore {
   match /muralDisplay/main {
    allow read: if true;
    allow create, update: if muralEditor() && barEditor()
-    && request.resource.data.keys().hasOnly(['title','subtitle','seconds','accent','auto','results','agenda','partners','news','sequence','transition','ballMotion','ballSeconds'])
+    && request.resource.data.keys().hasOnly(['title','subtitle','seconds','accent','auto','results','agenda','partners','news','sequence','transition','ballMotion','ballSeconds','viewportHeight','maxItems'])
     && nonempty(request.resource.data.title,100) && nonempty(request.resource.data.subtitle,220)
     && request.resource.data.seconds is int && request.resource.data.seconds >= 3 && request.resource.data.seconds <= 60
     && request.resource.data.accent is string && request.resource.data.accent.matches('#[0-9a-fA-F]{6}')
@@ -774,7 +774,13 @@ service cloud.firestore {
     && request.resource.data.get('ballMotion','random') in ['random','horizontal','off']
     && request.resource.data.get('ballSeconds',3) is int
     && request.resource.data.get('ballSeconds',3) >= 1
-    && request.resource.data.get('ballSeconds',3) <= 15;
+    && request.resource.data.get('ballSeconds',3) <= 15
+    && request.resource.data.get('viewportHeight',360) is int
+    && request.resource.data.get('viewportHeight',360) >= 220
+    && request.resource.data.get('viewportHeight',360) <= 640
+    && request.resource.data.get('maxItems',12) is int
+    && request.resource.data.get('maxItems',12) >= 1
+    && request.resource.data.get('maxItems',12) <= 50;
   }
   match /publicMural/{id} {
    allow read: if true;

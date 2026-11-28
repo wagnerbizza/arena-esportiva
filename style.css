@@ -3387,3 +3387,38 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
 .arena-external-team { display:grid; justify-items:center; gap:4px; min-width:0; }
 .arena-external-team img { inline-size:34px; block-size:34px; object-fit:contain; }
 .arena-external-score > a { display:inline-flex; align-items:center; min-block-size:44px; }
+
+/* Arena: organização do painel público e rolagem do mural */
+.arena-public-top {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:12px;
+  margin-block:16px;
+}
+.arena-public-top form {
+  flex:1 1 22rem;
+  min-inline-size:0;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:8px;
+}
+.arena-public-top form label {
+  flex:1 1 12rem;
+  min-inline-size:0;
+  margin:0;
+}
+.arena-public-top :is(input,button,summary) { min-block-size:44px; }
+.arena-mural-scroll {
+  max-block-size:min(var(--arena-mural-height,360px),65dvh);
+  overflow:auto;
+  scrollbar-gutter:stable;
+  padding:4px 6px 6px;
+}
+.arena-mural-scroll:focus-visible { outline:2px solid var(--accent); }
+.arena-mural-locations { margin-block-start:14px; }
+.arena-mural-locations summary { cursor:pointer; font-weight:700; padding-block:10px; }
+@media print {
+  .arena-mural-scroll { max-block-size:none; overflow:visible; }
+}
