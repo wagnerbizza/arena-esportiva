@@ -3757,3 +3757,8 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 @media (max-width:480px) {
   .arena-mural-mini { flex:0 1 100%; }
 }
+
+/* Arena: recuo dos placares no mural */
+.arena-mural-header {
+  padding-inline-end:clamp(24px,4vw,36px);
+}
