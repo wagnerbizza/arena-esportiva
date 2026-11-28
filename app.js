@@ -1211,6 +1211,15 @@ function renderBrandAndIdentity() {
       brief=document.createElement("div");brief.id="arenaHeaderBrief";brief.className="arena-header-brief";
       document.querySelector("header")?.prepend(brief);
     }
+    const actions = identity.closest(".header-actions");
+    if (!identity.hidden && !C.demo && actions) {
+      const share = actions.querySelector("[data-admin-header-share]");
+      if (!share || (!share.open && Boolean(share.querySelector("[data-qr-logo]")) !== Boolean(state.settings.logo))) {
+        const markup = shareEditionControls().replace("<details ", "<details data-admin-header-share ");
+        if (share) share.outerHTML = markup;
+        else actions.insertAdjacentHTML("beforeend", markup);
+      }
+    } else actions?.querySelector("[data-admin-header-share]")?.remove();
     const summary=identity.querySelector(".account-summary");
     brief.hidden=identity.hidden;
     if(summary && (brief.dataset.signature!==signature||!brief.firstChild)){
@@ -2394,7 +2403,7 @@ function render() {
   const pageControls = arenaPageControls();
   const weatherBar = document.querySelector(".arena-weather-card");
   weatherBar?.remove();
-  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p></div>${C.demo ? '<span class="status">Demonstração</span>' : ""}${gameBarSettingsButton("title:"+section)}${["admin","operator"].includes(role)?'<button type="button" data-organize-panel-bars>Organizar barras</button>':""}</div>`;
+  const heading = `<div class="sectionhead admin-heading noprint" data-custom-area="title:${esc(section)}"><div><span class="tag">${esc(panelDisplayName())}</span><h1 tabindex="-1">${esc(selected && isOperationSection() ? "Operação de partida" : sections.find(([id])=>id===section)?.[1] || "Visão geral")}</h1><p class="muted">${esc(navigationDescriptions[section]?.description || "Organize o evento e acompanhe os jogos.")}</p></div>${C.demo ? '<span class="status">Demonstração</span>' : ""}${["admin","operator"].includes(role)?'<button type="button" data-organize-panel-bars>Organizar barras</button>':""}${gameBarSettingsButton("title:"+section)}</div>`;
   const liveSummary = section==="overview"?`${accountPendingBanner()}<div class="noprint" data-panel-live>${liveStatusPanel("admin")}</div>`:"";
   app.innerHTML = `${workspaceNavigation(sections)}${heading}${liveSummary}${floatingGameClock()}
     ${pageControls}${locationTrail()}${workspaceTools()}

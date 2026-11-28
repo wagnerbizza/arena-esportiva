@@ -3490,3 +3490,43 @@ button:is(.arena-game-bar-pin,.arena-weather-pin,.arena-op-score-pin)[aria-press
 .account-summary > .arena-header-role { display:block; margin-block-start:3px; }
 .account-summary > .arena-header-connection { display:block; margin-block-start:3px; }
 .account-summary > .arena-header-connection:empty { display:none; }
+
+/* Arena: alinhamento dos controles do painel */
+:where(#sessionIdentity,#arenaHeaderBrief) > .account-summary {
+  display:flex;
+  flex-flow:row wrap;
+  align-items:baseline;
+  gap:4px 8px;
+  max-inline-size:none;
+}
+.account-summary > :is(.arena-header-role,.arena-header-connection) {
+  display:inline-flex;
+  align-items:baseline;
+  gap:8px;
+  margin:0;
+}
+.account-summary > :is(.arena-header-role,.arena-header-connection):not(:empty)::before {
+  content:"–" / "";
+}
+.account-summary > .arena-header-connection:empty { display:none; }
+body[data-admin="true"] .header-actions { flex-wrap:wrap; }
+.header-actions > [data-admin-header-share] { margin:0 0 0 auto; }
+.header-actions > [data-admin-header-share] > .toolbar {
+  display:grid;
+  margin-block:6px 0;
+}
+.admin-heading > [data-organize-panel-bars] { margin-inline-start:auto; }
+.admin-heading > [data-organize-panel-bars] + .arena-game-bar-settings { margin-inline-start:0; }
+.arena-audience-monitor .arena-game-bar-settings { order:1; margin-inline-start:0; }
+#arenaTopMatchMonitor > .arena-game-bar-settings,
+.arena-weather-card:has(> .arena-game-bar-settings) > .arena-game-bar-settings {
+  inset-inline-end:var(--arena-bar-control-inset);
+}
+#arenaTopMatchMonitor:has(> .arena-game-bar-settings) > .arena-game-bar-pin,
+.arena-weather-card:has(> .arena-game-bar-settings) > .arena-weather-pin {
+  inset-inline-end:calc(var(--arena-bar-control-inset) + var(--arena-bar-control-size) + var(--arena-bar-control-gap));
+}
+.arena-op-strip .arena-op-settings-trigger { order:1; }
+@media screen and (min-width:1100px) {
+  .arena-central-ready #sessionIdentity > .account-summary { display:none; }
+}
