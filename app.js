@@ -2575,6 +2575,34 @@ document.addEventListener("click",event=>{
 });
 
 let externalPipWindow=null;
+let externalMobileScore=null;
+function updateExternalMobileScore(mini){
+ if(!externalMobileScore)return;
+ const status=externalMobileScore.querySelector("[data-mobile-score]");
+ const markup=mini?.outerHTML||"<p>Aguardando placar ao vivo…</p>";
+ if(status.dataset.markup!==markup){
+  status.innerHTML=markup;
+  status.dataset.markup=markup;
+ }
+}
+function closeExternalMobileScore(){
+ externalMobileScore?.remove();
+ externalMobileScore=null;
+}
+function openExternalMobileScore(){
+ if(!externalMobileScore){
+  externalMobileScore=document.createElement("aside");
+  externalMobileScore.className="arena-mobile-score";
+  externalMobileScore.setAttribute("aria-label","Placar flutuante dentro da Arena");
+  externalMobileScore.innerHTML='<div class="arena-mobile-score-heading"><strong>Placar ao vivo</strong><button type="button" aria-label="Fechar placar flutuante">×</button></div><div data-mobile-score></div>';
+  externalMobileScore.querySelector("button").addEventListener("click",()=>{
+   closeExternalMobileScore();
+   app.querySelector("[data-external-pip]")?.focus({preventScroll:true});
+  });
+  document.body.append(externalMobileScore);
+ }
+ updateExternalMobileScore(app.querySelector(".arena-mural-mini"));
+}
 function externalPipOpen(){return Boolean(externalPipWindow&&!externalPipWindow.closed);}
 function updateExternalPip(mini){
  if(!externalPipOpen())return;
@@ -2604,7 +2632,8 @@ function updateExternalPip(mini){
 }
 document.addEventListener("click",async event=>{
  const button=event.target.closest("[data-external-pip]");
- if(!button||!window.documentPictureInPicture)return;
+ if(!button)return;
+ if(!window.documentPictureInPicture){openExternalMobileScore();return;}
  if(externalPipOpen()){externalPipWindow.focus();return;}
  try{
   const popup=await window.documentPictureInPicture.requestWindow({width:420,height:390});
@@ -2633,13 +2662,17 @@ document.addEventListener("click",async event=>{
 function updateExternalPipControl(section,mini){
  let button=section.querySelector("[data-external-pip]");
  const enabled=externalMiniSettings.miniPipEnabled!==false;
- if(!enabled&&externalPipOpen())externalPipWindow.close();
- if(!enabled||!window.documentPictureInPicture||!mini){button?.remove();updateExternalPip(null);return;}
+ if(!enabled){
+  if(externalPipOpen())externalPipWindow.close();
+  closeExternalMobileScore();
+ }
+ updateExternalMobileScore(mini);
+ if(!enabled||!mini){button?.remove();updateExternalPip(null);return;}
  if(!button){
   button=document.createElement("button");
   button.type="button";
   button.dataset.externalPip="";
-  button.textContent="Abrir placar flutuante";
+  button.textContent=window.documentPictureInPicture?"Abrir placar flutuante":"Fixar placar nesta página";
   mini.after(button);
  }
  updateExternalPip(mini);
@@ -2649,7 +2682,7 @@ function updateMuralMiniScore(data, today, age, live) {
  const header=app.querySelector("[data-mural-public] .arena-mural-header");
  if(!header)return;
  let section=header.parentElement.querySelector(".arena-mural-live");
- if(!externalSports.scores||externalMiniSettings.miniEnabled===false){section?.remove();if(externalPipOpen())externalPipWindow.close();return;}
+ if(!externalSports.scores||externalMiniSettings.miniEnabled===false){section?.remove();if(externalPipOpen())externalPipWindow.close();closeExternalMobileScore();return;}
  if(!section){
   section=document.createElement("section");
   section.className="arena-mural-live";

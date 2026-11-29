@@ -3807,3 +3807,25 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
     margin-block-start:0;
   }
 }
+
+/* Arena: placar flutuante dentro da página */
+.arena-mobile-score {
+  position:fixed;
+  z-index:480;
+  inset-inline-start:max(8px,env(safe-area-inset-left));
+  inset-block-end:calc(8px + env(safe-area-inset-bottom));
+  inline-size:min(19rem,calc(100vw - 82px));
+  max-block-size:40dvh;
+  overflow:auto;
+  box-sizing:border-box;
+  padding:8px;
+  border:1px solid var(--accent);
+  border-radius:12px;
+  background:var(--panel);
+  color:var(--text);
+  box-shadow:0 5px 18px #0007;
+}
+.arena-mobile-score-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.arena-mobile-score-heading button { min-inline-size:44px; min-block-size:44px; padding:0; }
+.arena-mobile-score .arena-mural-mini { inline-size:100%; margin:0; padding:6px; box-sizing:border-box; }
+@media print { .arena-mobile-score { display:none; } }
