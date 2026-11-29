@@ -1633,43 +1633,18 @@ function showGameBarSettings(key="games") {
   document.body.append(dialog);
   dialog.show();
   dialog.querySelector(".arena-close-x").focus({preventScroll:true});
-  const heading=dialog.querySelector(".arena-dialog-heading");
-  const listeners=new AbortController();
-  const options={signal:listeners.signal};
-  let drag;
-  function place(left,top){
-    const gap=8;
-    const width=document.documentElement.clientWidth;
-    const height=document.documentElement.clientHeight;
-    dialog.style.left=Math.max(gap,Math.min(left,width-dialog.offsetWidth-gap))+"px";
-    dialog.style.top=Math.max(gap,Math.min(top,height-dialog.offsetHeight-gap))+"px";
-    dialog.dataset.moved="";
-  }
-  heading.addEventListener("pointerdown",event=>{
-    if(!event.isPrimary||event.button!==0||event.target.closest("button"))return;
-    const rect=dialog.getBoundingClientRect();
-    drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};
-    heading.setPointerCapture(event.pointerId);
-  },options);
-  heading.addEventListener("pointermove",event=>{
-    if(drag?.id===event.pointerId)place(event.clientX-drag.x,event.clientY-drag.y);
-  },options);
-  heading.addEventListener("lostpointercapture",()=>{drag=null;},options);
-  window.addEventListener("resize",()=>{
-    if(!dialog.hasAttribute("data-moved"))return;
-    const rect=dialog.getBoundingClientRect();
-    place(rect.left,rect.top);
-  },options);
+  const dragging=enableArenaDialogDrag(dialog);
+  const outside=new AbortController();
+  document.addEventListener("pointerdown",event=>{
+    if(!dialog.contains(event.target)&&!dragging())dialog.close();
+  },{signal:outside.signal});
+  dialog.addEventListener("close",()=>outside.abort(),{once:true});
   dialog.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&!event.defaultPrevented){
       event.stopPropagation();
       dialog.close();
     }
-  },options);
-  document.addEventListener("pointerdown",event=>{
-    if(!dialog.contains(event.target)&&!drag)dialog.close();
-  },options);
-  dialog.addEventListener("close",()=>listeners.abort(),{once:true});
+  });
 }
 function floatingGameClock() {
   if (section === "operation" || (isOperationSection() && selected)) return "";
@@ -7874,6 +7849,72 @@ document.addEventListener("submit",async e=>{
 });
 
 // Preferências pessoais: não alteram a aparência global nem concedem permissões.
+function enableArenaDialogDrag(dialog){
+  const heading=dialog.querySelector(".arena-dialog-heading");
+  const listeners=new AbortController();
+  const options={signal:listeners.signal};
+  let drag;
+  function place(left,top){
+    const gap=8, rect=dialog.getBoundingClientRect();
+    dialog.style.left=Math.max(gap,Math.min(left,document.documentElement.clientWidth-rect.width-gap))+"px";
+    dialog.style.top=Math.max(gap,Math.min(top,document.documentElement.clientHeight-rect.height-gap))+"px";
+    dialog.dataset.moved="";
+  }
+  heading.addEventListener("pointerdown",event=>{
+    if(event.isPrimary===false||event.button!==0||event.target.closest("button"))return;
+    const rect=dialog.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};
+    heading.setPointerCapture(event.pointerId);
+  },options);
+  heading.addEventListener("pointermove",event=>{
+    if(drag?.id===event.pointerId)place(event.clientX-drag.x,event.clientY-drag.y);
+  },options);
+  heading.addEventListener("lostpointercapture",()=>{drag=null;},options);
+  window.addEventListener("resize",()=>{
+    if(!dialog.hasAttribute("data-moved"))return;
+    const rect=dialog.getBoundingClientRect();
+    place(rect.left,rect.top);
+  },options);
+  dialog.addEventListener("close",()=>{
+    listeners.abort();
+    dialog.removeAttribute("data-moved");
+    dialog.style.removeProperty("left");
+    dialog.style.removeProperty("top");
+  },{once:true});
+  return ()=>Boolean(drag);
+}
+function panelShortcutCatalog(){
+  const ids=new Set(["overview","operation","account","preferences","profiles",...workspaceDefinitions.flatMap(allowedWorkspaceSections)]);
+  const prefs=readPersonalTools();
+  const catalog=[...ids].filter(id=>!prefs.disabled.includes(id)).map(id=>({
+   id,label:navigationDescriptions[id]?.label||({overview:"Início",operation:"Cabine de Operação",profiles:"Trocar perfil",preferences:"Configurações pessoais"}[id]||id),
+   attributes:`data-section="${esc(id)}"`
+  }));
+  if(ids.has("matches")&&!prefs.disabled.includes("matches")){
+   for(const [key,label] of [["live","Jogos → Ao vivo"],["scheduled","Jogos → Agenda"],["finished","Jogos → Resultados"]])
+    catalog.push({id:"games:"+key,label,attributes:`data-games-shortcut="${key}"`});
+  }
+  return catalog;
+}
+function applyPanelShortcuts(groups){
+  const saved=readPersonalTools().barShortcuts[section]||{};
+  const catalog=new Map(panelShortcutCatalog().map(item=>[item.id,item]));
+  for(const bar of groups.flat()){
+   const ids=Array.isArray(saved[bar.id])?saved[bar.id]:[];
+   const markup=ids.map(id=>catalog.get(id)).filter(Boolean).map(item=>`<button type="button" ${item.attributes}>${esc(item.label)}</button>`).join("");
+   let area=bar.node.querySelector(":scope > [data-panel-shortcuts]");
+   if(!markup){area?.remove();continue;}
+   if(!area){
+    area=document.createElement("div");
+    area.className="toolbar arena-panel-shortcuts noprint";
+    area.dataset.panelShortcuts="";
+    area.setAttribute("aria-label","Atalhos personalizados");
+    bar.node.append(area);
+   }
+   if(area.dataset.markup!==markup){area.innerHTML=markup;area.dataset.markup=markup;}
+  }
+}
+
 function panelBarGroups() {
   const view = app.querySelector(":scope > #view");
   const selectors = [
@@ -7887,7 +7928,7 @@ function panelBarGroups() {
     if (!root) return [];
     const counts = new Map();
     const bars = [...root.children].flatMap(node => {
-      if (node.matches(".admin-heading,.arena-weather-card,[hidden]") || (node.matches(".arena-page-actions") && !node.children.length)) return [];
+      if (node.matches(".admin-heading,.arena-weather-card,#arenaSidebar,.arena-sidebar-resize,.arena-drawer-backdrop,[hidden]") || (node.matches(".arena-page-actions") && !node.children.length)) return [];
       const known = selectors.find(([selector]) => node.matches(selector));
       const label = known?.[2] || node.getAttribute("aria-label") ||
         (isView ? node.querySelector(":scope > h2,:scope > h3,:scope > summary,:scope > .arena-list-heading h2,:scope > form > h2")?.textContent.trim() : "");
@@ -7909,6 +7950,7 @@ function panelBarGroups() {
 }
 
 function applyPanelBarOrder(groups = panelBarGroups()) {
+  applyPanelShortcuts(groups);
   const saved = readPersonalTools().barOrder[section];
   groups.forEach((bars, index) => {
     const order = Array.isArray(saved?.[index]) ? saved[index] : [];
@@ -7929,6 +7971,10 @@ function applyPanelBarOrder(groups = panelBarGroups()) {
 function openPanelBarOrder() {
   const groups = panelBarGroups();
   const trigger = app.querySelector("[data-organize-panel-bars]");
+  const destinations=groups.flat();
+  const catalog=panelShortcutCatalog();
+  const sectionShortcuts=readPersonalTools().barShortcuts[section]||{};
+  const draft=Object.fromEntries(destinations.map(bar=>[bar.id,(Array.isArray(sectionShortcuts[bar.id])?sectionShortcuts[bar.id]:[]).filter(id=>catalog.some(item=>item.id===id))]));
   const dialog = document.createElement("dialog");
   dialog.className = "arena-panel-order-dialog";
   dialog.setAttribute("aria-labelledby", "arenaPanelOrderTitle");
@@ -7939,14 +7985,45 @@ function openPanelBarOrder() {
     <button type="button" data-order-step="-1" aria-label="Subir ${esc(bar.label)}">↑</button>
     <button type="button" data-order-step="1" aria-label="Descer ${esc(bar.label)}">↓</button>
     </li>`).join("")}</ol>` : `<ol hidden></ol>`).join("")}
-    <div class="toolbar"><button type="button" class="primary" data-order-save>Salvar ordem</button>
+    <fieldset class="arena-panel-shortcut-editor"><legend>Atalhos nas barras</legend>
+      <label>Barra de destino<select data-shortcut-bar>${destinations.map(bar=>`<option value="${bar.id}">${esc(bar.label)}</option>`).join("")}</select></label>
+      <label>Função ou subfunção<select data-shortcut-function>${catalog.map(item=>`<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("")}</select></label>
+      <button type="button" data-shortcut-add ${destinations.length?"":"disabled"}>Adicionar atalho</button>
+      <ul data-shortcut-draft></ul>
+    </fieldset>
+    <div class="toolbar"><button type="button" class="primary" data-order-save>Salvar organização</button>
     <button type="button" data-order-reset>Restaurar padrão</button>
     <button type="button" data-order-close>Cancelar</button></div>`;
   const screen = section, account = personalStorageKey();
   const lists = [...dialog.querySelectorAll("ol")];
+  const destination=dialog.querySelector("[data-shortcut-bar]");
+  const list=dialog.querySelector("[data-shortcut-draft]");
+  function drawShortcuts(){
+   list.innerHTML=(draft[destination.value]||[]).map((id,index)=>{
+    const label=catalog.find(item=>item.id===id)?.label||id;
+    return `<li><span>${esc(label)}</span><button type="button" data-shortcut-position="-1" data-shortcut-index="${index}" aria-label="Subir ${esc(label)}">↑</button><button type="button" data-shortcut-position="1" data-shortcut-index="${index}" aria-label="Descer ${esc(label)}">↓</button><button type="button" data-shortcut-remove="${index}" aria-label="Remover ${esc(label)}">×</button></li>`;
+   }).join("")||"<li>Nenhum atalho adicionado nesta barra.</li>";
+  }
+  destination.addEventListener("change",drawShortcuts);
+  drawShortcuts();
   dialog.addEventListener("click", event => {
     const button = event.target.closest("button");
     if (!button) return;
+    const shortcuts=draft[destination.value];
+    if(button.hasAttribute("data-shortcut-add")){
+     const id=dialog.querySelector("[data-shortcut-function]").value;
+     if(shortcuts&&id&&!shortcuts.includes(id))shortcuts.push(id);
+     drawShortcuts();return;
+    }
+    if(button.hasAttribute("data-shortcut-remove")){
+     shortcuts?.splice(Number(button.dataset.shortcutRemove),1);
+     drawShortcuts();return;
+    }
+    if(button.dataset.shortcutPosition){
+     const i=Number(button.dataset.shortcutIndex),j=i+Number(button.dataset.shortcutPosition);
+     if(shortcuts&&j>=0&&j<shortcuts.length)[shortcuts[i],shortcuts[j]]=[shortcuts[j],shortcuts[i]];
+     drawShortcuts();return;
+    }
     if (button.dataset.orderStep) {
       const item = button.closest("li");
       const previous = button.dataset.orderStep === "-1";
@@ -7961,9 +8038,11 @@ function openPanelBarOrder() {
     if (button.hasAttribute("data-order-close")) { dialog.close(); return; }
     if (section !== screen || personalStorageKey() !== account) { dialog.close(); return; }
     const personal = readPersonalTools();
-    if (button.hasAttribute("data-order-reset")) delete personal.barOrder[screen];
+    if (button.hasAttribute("data-order-reset")) {delete personal.barOrder[screen];delete personal.barShortcuts[screen];}
     else if (button.hasAttribute("data-order-save")) {
       personal.barOrder[screen] = lists.map(list => [...list.children].map(item => item.dataset.orderKey));
+      personal.barShortcuts[screen]={...sectionShortcuts,...Object.fromEntries(Object.entries(draft).filter(([,items])=>items.length))};
+      for(const [id,items] of Object.entries(draft))if(!items.length)delete personal.barShortcuts[screen][id];
     } else return;
     savePersonalTools(personal);
     dialog.close();
@@ -7993,6 +8072,7 @@ function openPanelBarOrder() {
   dialog.addEventListener("close", () => { dialog.remove(); trigger?.focus({preventScroll:true}); }, {once:true});
   document.body.append(dialog);
   dialog.showModal();
+  enableArenaDialogDrag(dialog);
 }
 
 document.addEventListener("click", event => {
@@ -8011,8 +8091,8 @@ function personalCatalog() {
 function personalStorageKey() { return "arena-personal-tools-v1:"+(admin?"central:":"publico:")+(trainingMode?"treino-"+role:user?.uid||"publico"); }
 function readPersonalTools() {
   try { const data=JSON.parse(localStorage.getItem(personalStorageKey())||"null")||{};
-    return {barPins:data.barPins && typeof data.barPins==="object" && !Array.isArray(data.barPins)?data.barPins:{},barOrder:data.barOrder && typeof data.barOrder==="object" && !Array.isArray(data.barOrder) ? data.barOrder : {},hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
-  } catch {return {barPins:{},barOrder:{},hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
+    return {barShortcuts:data.barShortcuts&&typeof data.barShortcuts==="object"?data.barShortcuts:{},barPins:data.barPins && typeof data.barPins==="object" && !Array.isArray(data.barPins)?data.barPins:{},barOrder:data.barOrder && typeof data.barOrder==="object" && !Array.isArray(data.barOrder) ? data.barOrder : {},hidden:Array.isArray(data.hidden)?data.hidden:[],disabled:Array.isArray(data.disabled)?data.disabled:[],pins:Array.isArray(data.pins)?data.pins.filter(x=>typeof x==="string"):[],favorites:Array.isArray(data.favorites)?data.favorites.filter(x=>typeof x==="string"):[],colors:data.colors&&typeof data.colors==="object"?data.colors:{}, sizes:data.sizes&&typeof data.sizes==="object"?data.sizes:{}, width:Number(data.width)||240, gameBar:data.gameBar&&typeof data.gameBar==="object"?data.gameBar:{},customAreas:data.customAreas&&typeof data.customAreas==="object"?data.customAreas:{}, reading:data.reading, railPinned:typeof data.railPinned==="boolean"?data.railPinned:undefined, panelColor:/^#[0-9a-f]{6}$/i.test(data.panelColor||"")?data.panelColor:"", panelAlign:data.panelAlign==="end"?"end":"start"};
+  } catch {return {barShortcuts:{},barPins:{},barOrder:{},hidden:[],disabled:[],pins:[],favorites:[],colors:{},sizes:{},width:240,gameBar:{},customAreas:{},panelColor:"",panelAlign:"start"};}
 }
 function syncPersonalTools() {
   const account = admin && role && !C.demo && user?.uid;
