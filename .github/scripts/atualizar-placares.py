@@ -10,7 +10,53 @@ from zoneinfo import ZoneInfo
 key = os.environ.get("ARENA_FOOTBALL_KEY")
 if not key:
     raise SystemExit("Configure o segredo ARENA_FOOTBALL_KEY.")
-day = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+now = datetime.now(timezone.utc)
+day = now.astimezone(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+
+
+def should_fetch(previous, current, local_day, manual=False):
+    same_quota_day = previous.get("quotaDay") == current.date().isoformat()
+    remaining = previous.get("remainingRequests") if same_quota_day else None
+    if remaining is not None and remaining <= 0:
+        return False
+    if manual or previous.get("day") != local_day:
+        return True
+
+    try:
+        updated = datetime.fromisoformat(previous["updatedAt"])
+    except (KeyError, TypeError, ValueError):
+        return True
+
+    interval = 60
+    for game in previous.get("games", []):
+        if game.get("status") in {"FT", "AET", "PEN", "CANC", "PST", "ABD", "AWD", "WO"}:
+            continue
+        try:
+            kickoff = datetime.fromisoformat(game["date"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if kickoff.tzinfo is not None and -10 <= (current - kickoff).total_seconds() / 60 <= 180:
+            interval = 5
+            break
+    if remaining is not None and remaining <= 24:
+        interval = max(interval, 15)
+    if remaining is not None and remaining <= 6:
+        interval = 60
+    return updated.tzinfo is None or (current - updated).total_seconds() >= interval * 60 - 30
+
+
+previous = {}
+if len(sys.argv) > 2:
+    try:
+        with open(sys.argv[2], encoding="utf-8") as file:
+            previous = json.load(file)
+    except (FileNotFoundError, ValueError):
+        pass
+if not should_fetch(previous, now, day, os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"):
+    print("Consulta dispensada pelo intervalo ou pela cota diária.")
+    sys.exit(0)
+
+
 def fetch_fixtures(params):
     request = Request("https://v3.football.api-sports.io/fixtures?" + urlencode(params),
                       headers={"x-apisports-key": key})
@@ -19,7 +65,7 @@ def fetch_fixtures(params):
         remaining = response.headers.get("x-ratelimit-requests-remaining", "")
     if payload.get("errors") or not isinstance(payload.get("response"), list):
         raise ValueError("A fonte de placares recusou a consulta. Confira o plano e a cota.")
-    return payload["response"], int(remaining) if remaining.isdecimal() else 0
+    return payload["response"], int(remaining) if remaining.isdecimal() else None
 
 
 try:
@@ -29,19 +75,18 @@ except ValueError as error:
 competitions = {71: "Brasileirão Série A", 475: "Paulista", 13: "Libertadores"}
 rows = []
 live_statuses = {"1H", "HT", "2H", "ET", "BT", "P", "LIVE"}
-now = datetime.now(timezone.utc)
-# Reserve enough calls for the remaining scheduled 15-minute updates.
-scheduled_left = sum(60 * hour + minute > 60 * now.hour + now.minute
-                     for hour in range(24) for minute in (7, 22, 37, 52))
 has_live = any(item["fixture"]["status"]["short"] in live_statuses
                and (item["league"]["id"] in competitions
                     or (item["league"].get("country") == "Brazil"
                         and item["league"]["name"] in {"Paulista - A1", "Paulista A1"}))
                and "events" not in item for item in fixtures)
 live_fixtures = {}
-if has_live and remaining > scheduled_left:
+if has_live and remaining is not None and remaining > 25:
     try:
-        live_rows, _ = fetch_fixtures({"live": "all", "timezone": "America/Sao_Paulo"})
+        remaining -= 1
+        live_rows, live_remaining = fetch_fixtures({"live": "all", "timezone": "America/Sao_Paulo"})
+        if live_remaining is not None:
+            remaining = live_remaining
         live_fixtures = {item["fixture"]["id"]: item for item in live_rows}
     except (ValueError, URLError, TimeoutError):
         print("Lances indisponíveis nesta consulta. Publicando os placares do dia.")
@@ -71,4 +116,5 @@ for item in fixtures:
                  "score": [goals["home"], goals["away"]]})
 with open(sys.argv[1], "w", encoding="utf-8") as file:
     json.dump({"day": day, "updatedAt": datetime.now(timezone.utc).isoformat(),
+               "quotaDay": now.date().isoformat(), "remainingRequests": remaining,
                "games": sorted(rows, key=lambda row: row["date"])}, file, ensure_ascii=False)

@@ -1,7 +1,7 @@
 name: Atualizar placares externos
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '2-57/5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -19,8 +19,21 @@ jobs:
       - name: Consultar API-Football
         env:
           ARENA_FOOTBALL_KEY: ${{ secrets.ARENA_FOOTBALL_KEY }}
-        run: python3 .github/scripts/atualizar-placares.py "$RUNNER_TEMP/placares.json"
+        id: coleta
+        shell: bash
+        run: |
+          previous="$RUNNER_TEMP/placares-anteriores.json"
+          branch=arena-dados-placares
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git show FETCH_HEAD:placares.json > "$previous"
+          fi
+          python3 .github/scripts/atualizar-placares.py "$RUNNER_TEMP/placares.json" "$previous"
+          if test -f "$RUNNER_TEMP/placares.json"; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publicar dados em branch própria
+        if: steps.coleta.outputs.publicar == 'true'
         shell: bash
         run: |
           branch=arena-dados-placares
