@@ -52,7 +52,11 @@ if len(sys.argv) > 2:
             previous = json.load(file)
     except (FileNotFoundError, ValueError):
         pass
-if not should_fetch(previous, now, day, os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"):
+manual = (
+    os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    and os.getenv("ARENA_DISPATCH_SOURCE") != "cloudflare"
+)
+if not should_fetch(previous, now, day, manual=manual):
     print("Consulta dispensada pelo intervalo ou pela cota diária.")
     sys.exit(0)
 
