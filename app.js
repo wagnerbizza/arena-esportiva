@@ -2517,30 +2517,70 @@ function externalSportsPanel(manage){
  if(C.demo||manage&&!canManageExternal())return "";
  return `<section class="${manage?"card":"arena-mural-external"}" data-external-sports="${manage?"manage":"public"}" ${manage?"":"hidden"}></section>`;
 }
+function externalMiniMinute(minute,extra){
+ if(!Number.isInteger(minute))return "";
+ return minute+(Number.isInteger(extra)&&extra>0?"+"+extra:"")+"′";
+}
+function updateExternalMiniEvents(section,events){
+ let box=section.querySelector(".arena-mini-events");
+ if(!box){
+  box=document.createElement("details");
+  box.className="arena-mini-events";
+  box.innerHTML="<summary>Lances da partida</summary><div></div>";
+  section.append(box);
+ }
+ const labels={Goal:"Gol",Card:"Cartão",subst:"Substituição",Var:"VAR",
+  "Yellow Card":"Cartão amarelo","Red Card":"Cartão vermelho",
+  "Second Yellow card":"Segundo cartão amarelo","Missed Penalty":"Pênalti perdido",
+  Penalty:"Pênalti","Normal Goal":"Gol","Own Goal":"Gol contra"};
+ const markup=events?.length?`<ol>${events.slice().reverse().map(event=>{
+  const description=labels[event.detail]||labels[event.type]||event.detail||event.type||"Lance";
+  return `<li>${[externalMiniMinute(event.minute,event.extra),description,event.player,event.team].filter(Boolean).map(esc).join(" · ")}</li>`;
+ }).join("")}</ol>`:`<p class="muted">${Array.isArray(events)?"Nenhum lance informado nesta atualização.":"A fonte ainda não disponibilizou os lances nesta atualização."}</p>`;
+ const content=box.querySelector("div");
+ if(content.dataset.markup!==markup){content.innerHTML=markup;content.dataset.markup=markup;}
+}
 function updateMuralMiniScore(data, today, age, live) {
  const header=app.querySelector("[data-mural-public] .arena-mural-header");
  if(!header)return;
- const field=header.querySelector(".arena-mural-field");
- let mini=header.querySelector(".arena-mural-mini");
+ let section=header.parentElement.querySelector(".arena-mural-live");
+ if(!externalSports.scores||externalMiniSettings.miniEnabled===false){section?.remove();return;}
+ if(!section){
+  section=document.createElement("section");
+  section.className="arena-mural-live";
+  section.setAttribute("aria-labelledby","arenaMuralLiveTitle");
+  section.innerHTML='<h3 id="arenaMuralLiveTitle">Jogos externos ao vivo</h3><p class="muted" data-mini-status></p>';
+  header.after(section);
+ }
+ let mini=section.querySelector(".arena-mural-mini");
  const games=externalSports.scores&&externalMiniSettings.miniEnabled!==false&&data?.day===today&&age>=0&&age<=35*60000
   ?data.games.filter(item=>live.includes(item.status)&&Array.isArray(item.score)&&item.score.length===2&&item.score.every(Number.isInteger))
   :[];
  const preferred=externalMiniSettings.miniGame;
  const game=games.find(item=>externalMiniGameKey(item)===preferred) ||
   (externalMiniSettings.miniRotate===true&&games.length?games[Math.floor(Date.now()/15000)%games.length]:games[0]);
- field.hidden=Boolean(game);
- if(!game){mini?.remove();return;}
+ const status=section.querySelector("[data-mini-status]");
+ const detail=!data?"Aguardando os dados da fonte de placares.":
+  data.day!==today||!Number.isFinite(age)||age<0||age>35*60000?"Aguardando dados recentes para exibir um placar ao vivo.":
+  game?"Última atualização da fonte: "+format(data.updatedAt)+". Os gols podem aparecer com atraso.":
+  "Nenhum jogo com placar ao vivo nesta atualização. Última consulta: "+format(data.updatedAt)+".";
+ if(status.textContent!==detail)status.textContent=detail;
+ if(!game){mini?.remove();section.querySelector(".arena-mini-events")?.remove();return;}
  const link=new URL("https://www.google.com/search");
  link.searchParams.set("q",[game.home,game.away,game.league,today,"placar ao vivo"].join(" "));
  const score=game.score.join(" × ");
- const time=game.status==="HT"?"Intervalo":game.status==="P"?"Pênaltis":Number.isInteger(game.minute)?game.minute+"′":"Em andamento";
- const content=`<small>${esc(game.league)} · ${esc(time)} · ${esc(format(data.updatedAt))}</small><strong>${esc(game.home)} ${esc(score)} ${esc(game.away)}</strong><small>Acompanhar partida ↗</small>`;
+ const phase={HT:"Intervalo",BT:"Pausa na prorrogação",P:"Disputa de pênaltis",INT:"Jogo interrompido",SUSP:"Jogo suspenso",ET:"Prorrogação"}[game.status];
+ const minute=externalMiniMinute(game.minute,game.extra);
+ const time=[phase,minute].filter(Boolean).join(" · ")||"Em andamento";
+ const team=(name,logo)=>`<span class="arena-mini-team">${typeof logo==="string"&&/^https:\/\/media\.api-sports\.io\/football\/teams\/\d+\.png$/.test(logo)?`<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}<span>${esc(name)}</span></span>`;
+ const content=`<small>${esc(game.league)} · ${esc(time)}</small><strong class="arena-mini-scoreline">${team(game.home,game.homeLogo)}<b>${esc(score)}</b>${team(game.away,game.awayLogo)}</strong><small>Acompanhar partida ↗</small>`;
+ updateExternalMiniEvents(section,game.events);
  if(!mini){
   mini=document.createElement("a");
   mini.className="arena-mural-mini";
   mini.target="_blank";
   mini.rel="noopener noreferrer";
-  header.append(mini);
+  status.before(mini);
  }
  const official=externalMiniSettings.miniLink;
  const width=externalMiniSettings.miniWidth;
@@ -2581,7 +2621,7 @@ function updateExternalSports(){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
  const fresh=data?.day===today;
  const age=data?.updatedAt?Date.now()-Date.parse(data.updatedAt):Infinity;
- const live=["1H","HT","2H","ET","BT","P","LIVE"];
+ const live=["1H","HT","2H","ET","BT","P","LIVE","INT","SUSP"];
  if(!manage)updateMuralMiniScore(data,today,age,live);
  if(!kinds.length)return;
  const scores=fresh&&data.games.length?data.games.map(game=>{

@@ -3762,3 +3762,25 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 .arena-mural-header {
   padding-inline-end:clamp(24px,4vw,36px);
 }
+
+/* Arena: área independente de placares ao vivo no mural */
+.arena-mural-live {
+  display:grid;
+  justify-items:start;
+  gap:8px;
+  margin-block:12px 16px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+.arena-mural-live :is(h3,p,.arena-mural-mini) { margin:0; }
+.arena-mural-live .arena-mural-mini { max-inline-size:100%; }
+
+/* Arena: escudos e lances do mini placar */
+.arena-mini-scoreline { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; }
+.arena-mini-team { display:grid; justify-items:center; gap:4px; text-align:center; overflow-wrap:anywhere; }
+.arena-mini-team img { width:32px; height:32px; object-fit:contain; }
+.arena-mini-scoreline > b { white-space:nowrap; }
+.arena-mini-events ol { max-block-size:15rem; overflow:auto; padding-inline-start:24px; }
+.arena-mini-events li { margin-block:4px; }
+.arena-mini-events summary { cursor:pointer; }
