@@ -2579,7 +2579,24 @@ function externalPipOpen(){return Boolean(externalPipWindow&&!externalPipWindow.
 function updateExternalPip(mini){
  if(!externalPipOpen())return;
  const layout=externalPipWindow.document.querySelector("main");
- const markup=mini?.outerHTML||"<p>Aguardando placar ao vivo…</p>";
+ const score=mini?.querySelector(".arena-mini-scoreline");
+ const details=mini?.closest(".arena-mural-live");
+ const status=details?.querySelector("[data-mini-status]")?.textContent||"";
+ const events=[...(details?.querySelectorAll(".arena-mini-events li")||[])].slice(0,3).map(event=>event.textContent);
+ let markup="<p>Aguardando placar ao vivo…</p>";
+ if(score){
+  const teams=[...score.querySelectorAll(".arena-mini-team > span")].map(team=>team.textContent);
+  const competition=mini.querySelector("small")?.textContent||"";
+  const highlights=new URL("https://www.google.com/search");
+  highlights.searchParams.set("q",teams.join(" x ")+" "+(externalScoresData?.day||"")+" melhores momentos");
+  const official=mini.dataset.officialLink==="true";
+  markup=`<header><p>${esc(competition)}</p><h1>${esc(teams.join(" × "))}</h1></header>
+   <section class="pip-score" aria-label="Placar">${score.outerHTML}</section>
+   <section class="pip-events"><h2>Últimos lances</h2>${events.length?`<ol>${events.map(event=>`<li>${esc(event)}</li>`).join("")}</ol>`:"<p>Nenhum lance disponível nesta atualização.</p>"}</section>
+   <nav aria-label="Links da partida"><a href="${esc(mini.href)}" target="_blank" rel="noopener noreferrer">${official?"Abrir link oficial":"Acompanhar partida"} ↗</a>
+   <a href="${esc(highlights.href)}" target="_blank" rel="noopener noreferrer">Buscar melhores momentos ↗</a></nav>
+   <footer>${esc(status)}</footer>`;
+ }
  if(layout.dataset.markup!==markup){
   layout.innerHTML=markup;
   layout.dataset.markup=markup;
@@ -2590,16 +2607,23 @@ document.addEventListener("click",async event=>{
  if(!button||!window.documentPictureInPicture)return;
  if(externalPipOpen()){externalPipWindow.focus();return;}
  try{
-  const popup=await window.documentPictureInPicture.requestWindow({width:350,height:200});
+  const popup=await window.documentPictureInPicture.requestWindow({width:420,height:390});
   externalPipWindow=popup;
   popup.document.title="Placar da Arena";
   popup.document.documentElement.lang="pt-BR";
   const style=popup.document.createElement("style");
-  style.textContent=`body{margin:0;background:#142634;color:#eef5fa;font:15px system-ui}
-  main{padding:12px}a{display:grid;gap:8px;color:inherit;text-decoration:none}
+  style.textContent=`body{margin:0;background:#101a24;color:#eef5fa;font:14px system-ui}
+  main{padding:14px;display:grid;gap:12px}h1,h2,p,ol{margin:0}h1{font-size:1.25rem}
+  header p{color:#71d9ef;font-size:.82rem;margin-bottom:4px}
+  .pip-score{padding:12px;border:1px solid #315265;border-radius:10px;background:#162b39}
   .arena-mini-scoreline{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
-  .arena-mini-team{display:grid;justify-items:center;text-align:center;overflow-wrap:anywhere}
-  img{width:30px;height:30px;object-fit:contain}small{color:#b7d5e3}`;
+  .arena-mini-scoreline b{font-size:clamp(1.3rem,6vw,2rem);white-space:nowrap}
+  .arena-mini-team{display:grid;justify-items:center;text-align:center;overflow-wrap:anywhere;gap:4px}
+  img{width:42px;height:42px;object-fit:contain}
+  .pip-events h2{font-size:.95rem;margin-bottom:4px}.pip-events ol{padding-inline-start:20px}
+  .pip-events li{margin-block:4px}nav{display:flex;flex-wrap:wrap;gap:6px}
+  a{color:#d9f7ff;border:1px solid #315265;border-radius:8px;padding:7px 9px;text-decoration:none}
+  a:hover,a:focus-visible{background:#21465b}footer{font-size:.76rem;color:#b7cbd8}`;
   popup.document.head.append(style);
   popup.document.body.append(popup.document.createElement("main"));
   popup.addEventListener("pagehide",()=>{if(externalPipWindow===popup)externalPipWindow=null;},{once:true});
@@ -2680,6 +2704,7 @@ function updateMuralMiniScore(data, today, age, live) {
  const width=externalMiniSettings.miniWidth;
  mini.style.setProperty("--arena-mini-width",(Number.isInteger(width)&&width>=180&&width<=480?width:280)+"px");
  mini.href=preferred===externalMiniGameKey(game)&&typeof official==="string"&&/^https:\/\//i.test(official)?official:link.href;
+ mini.dataset.officialLink=String(mini.href!==link.href);
  if(mini.dataset.content!==content){mini.innerHTML=content;mini.dataset.content=content;}
  updateExternalPipControl(section,mini);
 }
