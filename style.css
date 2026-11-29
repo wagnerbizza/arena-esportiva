@@ -3793,3 +3793,17 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 
 /* Arena: controle do placar flutuante */
 .arena-mural-live [data-external-pip] { min-block-size:44px; }
+
+/* Arena: menu público de compartilhar dentro da tela */
+@media screen and (max-width:980px) {
+  body[data-admin="false"] .public-header-actions > .arena-share-action > .toolbar {
+    position:absolute;
+    inset-inline-start:0;
+    inset-inline-end:auto;
+    inset-block-start:calc(100% + 6px);
+    inline-size:min(18rem,88vw);
+    max-inline-size:100vw;
+    box-sizing:border-box;
+    margin-block-start:0;
+  }
+}
