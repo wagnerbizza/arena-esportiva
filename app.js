@@ -1522,7 +1522,7 @@ function showGameBarSettings(key="games") {
   const personal=readPersonalTools();
   const local=key==="games"?personal.gameBar:personal.customAreas[key]||{};
   const prefs=key==="weather"?{...local,...sharedWeatherAppearance}:local;
-  const names={"mural-quick":"Edição rápida",games:"Barra de jogos",weather:"Previsão do tempo","audience-monitor":"Audiência do painel público",navigation:"Atalhos e personalização",location:"Você está em",search:"Busca de funções","record-trash":"Lixeira de registros"};
+  const names={"external-games":"Jogos externos","mural-quick":"Edição rápida",games:"Barra de jogos",weather:"Previsão do tempo","audience-monitor":"Audiência do painel público",navigation:"Atalhos e personalização",location:"Você está em",search:"Busca de funções","record-trash":"Lixeira de registros"};
   const title=names[key]||(key.startsWith("title:")?"Título da tela":"Seção de cadastros");
   const area=key==="games"?$("#arenaTopMatchMonitor"):
     [...document.querySelectorAll("[data-custom-area]")].find(el=>el.dataset.customArea===key);
@@ -2464,7 +2464,7 @@ function render() {
   const liveSummary = section==="overview"?`${accountPendingBanner()}<div class="noprint" data-panel-live>${liveStatusPanel("admin")}</div>`:"";
   app.innerHTML = `${workspaceNavigation(sections)}${heading}${liveSummary}${floatingGameClock()}
     ${pageControls}${locationTrail()}${workspaceTools()}
-    ${audienceMonitorBar()}${section==="overview"?muralQuickBar():""}
+    ${audienceMonitorBar()}${externalGamesBar()}${section==="overview"?muralQuickBar():""}
     <div id="view">${role==="operator" && section==="overview"?operatorStartPanel():""}${view()}</div>${relatedArenaScreens()}`;
   if (weatherBar) {
     panelBarDefaults.delete(weatherBar);
@@ -2765,20 +2765,30 @@ function externalMiniForm(data,today){
  <label><input type="checkbox" name="miniPipEnabled" ${externalMiniSettings.miniPipEnabled===false?"":"checked"}> Permitir placar flutuante em navegadores compatíveis</label>
  <button type="submit">Salvar mini placar</button></form>`;
 }
+function externalGamesBar(){
+ if(C.demo||!["admin","operator"].includes(role))return "";
+ return `<section class="card noprint arena-external-games-bar" data-custom-area="external-games" aria-label="Jogos externos">
+  <div class="arena-list-heading"><h2>Jogos externos</h2>${canManageExternal()?'<button type="button" data-section="externalSports">Publicação esportiva</button>':""}</div>
+  <div data-external-games-body><p class="muted">Carregando placares…</p></div>
+ </section>`;
+}
+
 function updateExternalSports(){
- const panel=app.querySelector("[data-external-sports]");if(!panel)return;
- const manage=panel.dataset.externalSports==="manage";
+ const panel=app.querySelector("[data-external-sports]");
+ const bar=app.querySelector("[data-external-games-body]");
+ if(!panel&&!bar)return;
+ const manage=panel?.dataset.externalSports==="manage";
  const kinds=Object.keys(externalSportsConfig).filter(kind=>manage?canEditExternal(kind):externalSports[kind]);
  const showMiniSettings=manage&&canConfigureExternalMini();
- panel.hidden=!kinds.length&&!showMiniSettings;
+ if(panel)panel.hidden=!kinds.length&&!showMiniSettings;
  const data=externalScoresData;
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
  const fresh=data?.day===today;
  const age=data?.updatedAt?Date.now()-Date.parse(data.updatedAt):Infinity;
  const live=["1H","HT","2H","ET","BT","P","LIVE","INT","SUSP"];
  if(!manage)updateMuralMiniScore(data,today,age,live);
- if(!kinds.length&&!showMiniSettings)return;
- const scores=fresh&&data.games.length?data.games.map(game=>{
+ if(!kinds.length&&!showMiniSettings&&!bar)return;
+ const scores=fresh&&data.games.length?data.games.map((game,index)=>{
   const status=live.includes(game.status)?(age<=35*60000?"Em andamento":"Placar sem atualização recente"):
    ["FT","AET","PEN"].includes(game.status)?"Encerrado":({NS:"Agendado",TBD:"Horário a definir",PST:"Adiado",CANC:"Cancelado",SUSP:"Suspenso",INT:"Interrompido"}[game.status]||"Consulte a fonte");
   const score=Array.isArray(game.score)&&game.score.length===2&&game.score.every(Number.isInteger)?game.score.join(" × "):"×";
@@ -2788,16 +2798,31 @@ function updateExternalSports(){
   };
   const search=new URL("https://www.google.com/search");
   search.searchParams.set("q",[game.home,game.away,game.league,data.day].join(" "));
-  return `<article class="arena-external-score"><small>${esc(game.league)}${game.round?" · "+esc(game.round):""}</small><h4 class="arena-external-match">${teamBadge(game.home,game.homeLogo)}<b>${esc(score)}</b>${teamBadge(game.away,game.awayLogo)}</h4><p>${esc(status)}${game.status==="NS"&&game.date?" · "+esc(format(game.date)):""}${live.includes(game.status)&&age<=35*60000&&Number.isInteger(game.minute)?" · "+game.minute+"′":""}</p><a href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">Acompanhar partida ↗</a></article>`;
+  return `<article class="arena-external-score" data-external-score-index="${index}"><small>${esc(game.league)}${game.round?" · "+esc(game.round):""}</small><h4 class="arena-external-match">${teamBadge(game.home,game.homeLogo)}<b>${esc(score)}</b>${teamBadge(game.away,game.awayLogo)}</h4><p>${esc(status)}${game.status==="NS"&&game.date?" · "+esc(format(game.date)):""}${live.includes(game.status)&&age<=35*60000&&Number.isInteger(game.minute)?" · "+game.minute+"′":""}</p><a href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">Acompanhar partida ↗</a></article>`;
  }).join(""):`<p>${!data?"Placares indisponíveis no momento.":fresh?"Nenhuma partida publicada para hoje nas competições acompanhadas.":"Aguardando a atualização dos jogos de hoje."}</p>`;
  const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${showMiniSettings?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
- if(panel.dataset.content!==markup){
+ if(bar){
+  const source=data?.updatedAt?`Última consulta: ${esc(format(data.updatedAt))}`:"Aguardando a consulta da API-Football.";
+  const cards=`<p class="muted">${source}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>`;
+  if(bar.dataset.content!==cards){
+   const offset=bar.querySelector(".arena-external-scores")?.scrollLeft||0;
+   bar.innerHTML=cards;
+   bar.dataset.content=cards;
+   bar.querySelector(".arena-external-scores").scrollLeft=offset;
+  }
+  for(const card of bar.querySelectorAll("[data-external-score-index]")){
+   const game=data.games[Number(card.dataset.externalScoreIndex)];
+   if(Array.isArray(game.events)&&game.events.length)updateExternalMiniEvents(card,game.events);
+   else card.querySelector(".arena-mini-events")?.remove();
+  }
+ }
+ if(panel&&panel.dataset.content!==markup){
   const draft=panel.querySelector("#arenaExternalMiniForm[data-dirty]");
   panel.innerHTML=markup;panel.dataset.content=markup;
   if(draft)panel.querySelector("#arenaExternalMiniForm")?.replaceWith(draft);
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
- if((kinds.includes("scores")||showMiniSettings)&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
+ if((kinds.includes("scores")||showMiniSettings||bar)&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
   externalScoresRequest=Date.now();
   fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
    .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
@@ -2867,7 +2892,7 @@ function syncExternalSports(){
  updateExternalSports();
 }
 setInterval(()=>{
- if(document.hidden||!app.querySelector("[data-external-sports]:not([hidden])"))return;
+ if(document.hidden||!app.querySelector("[data-external-sports]:not([hidden]),[data-external-games-body]"))return;
  externalScoresRequest=null;updateExternalSports();
 },120000);
 document.addEventListener("click",async event=>{

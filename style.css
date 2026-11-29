@@ -3829,3 +3829,11 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 .arena-mobile-score-heading button { min-inline-size:44px; min-block-size:44px; padding:0; }
 .arena-mobile-score .arena-mural-mini { inline-size:100%; margin:0; padding:6px; box-sizing:border-box; }
 @media print { .arena-mobile-score { display:none; } }
+
+/* Arena: barra de jogos externos da central */
+.arena-external-games-bar .arena-list-heading { flex-wrap:wrap; }
+.arena-external-games-bar .arena-list-heading h2 { margin:0; }
+.arena-external-games-bar [data-external-games-body] { min-inline-size:0; }
+.arena-external-games-bar .arena-external-scores { margin-block-end:4px; }
+.arena-external-games-bar .arena-external-score { max-inline-size:100%; }
+.arena-external-games-bar .arena-mini-events { margin-block-start:8px; }
