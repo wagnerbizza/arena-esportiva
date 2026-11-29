@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
   workflow_dispatch:
+    inputs:
+      origem:
+        description: 'Origem do disparo'
+        type: string
+        required: false
+        default: 'manual'
 
 permissions:
   contents: write
@@ -19,6 +25,7 @@ jobs:
       - name: Consultar API-Football
         env:
           ARENA_FOOTBALL_KEY: ${{ secrets.ARENA_FOOTBALL_KEY }}
+          ARENA_DISPATCH_SOURCE: ${{ inputs.origem }}
         id: coleta
         shell: bash
         run: |
