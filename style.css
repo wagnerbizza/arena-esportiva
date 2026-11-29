@@ -3784,3 +3784,9 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 .arena-mini-events ol { max-block-size:15rem; overflow:auto; padding-inline-start:24px; }
 .arena-mini-events li { margin-block:4px; }
 .arena-mini-events summary { cursor:pointer; }
+
+/* Arena: preferência de torcida do visitante */
+.arena-external-fan { max-inline-size:100%; }
+.arena-external-fan summary { cursor:pointer; }
+.arena-external-fan form { margin-block-start:8px; }
+.arena-external-fan .toolbar { flex-wrap:wrap; }

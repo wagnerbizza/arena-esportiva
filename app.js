@@ -2540,6 +2540,35 @@ function updateExternalMiniEvents(section,events){
  const content=box.querySelector("div");
  if(content.dataset.markup!==markup){content.innerHTML=markup;content.dataset.markup=markup;}
 }
+const externalFanStorageKey="arena-time-externo-favorito-v1";
+let externalFanTeam="";
+try{externalFanTeam=localStorage.getItem(externalFanStorageKey)||"";}catch{}
+function externalFanName(name){
+ return String(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/ (fc|f c|futebol clube)$/,"");
+}
+function externalFanMatch(games, team){
+ const key=externalFanName(team);
+ return key?games.find(game=>[game.home,game.away].some(name=>externalFanName(name)===key)):undefined;
+}
+document.addEventListener("submit",event=>{
+ const form=event.target;
+ if(form.id!=="arenaExternalFanForm")return;
+ event.preventDefault();
+ externalFanTeam=form.elements.team.value.trim().slice(0,80);
+ form.elements.team.value=externalFanTeam;
+ try{
+  if(externalFanTeam)localStorage.setItem(externalFanStorageKey,externalFanTeam);
+  else localStorage.removeItem(externalFanStorageKey);
+ }catch{}
+ updateExternalSports();
+});
+document.addEventListener("click",event=>{
+ const button=event.target.closest("[data-external-fan-default]");
+ if(!button)return;
+ button.form.elements.team.value="";
+ button.form.requestSubmit();
+});
+
 function updateMuralMiniScore(data, today, age, live) {
  const header=app.querySelector("[data-mural-public] .arena-mural-header");
  if(!header)return;
@@ -2550,6 +2579,11 @@ function updateMuralMiniScore(data, today, age, live) {
   section.className="arena-mural-live";
   section.setAttribute("aria-labelledby","arenaMuralLiveTitle");
   section.innerHTML='<h3 id="arenaMuralLiveTitle">Jogos externos ao vivo</h3><p class="muted" data-mini-status></p>';
+  section.insertAdjacentHTML("beforeend",`<details class="arena-external-fan"><summary>Meu time</summary><form id="arenaExternalFanForm">
+   <label>Time favorito <input name="team" list="arenaExternalFanTeams" maxlength="80" placeholder="Ex.: São Paulo" value="${esc(externalFanTeam)}"></label>
+   <datalist id="arenaExternalFanTeams"></datalist>
+   <div class="toolbar"><button type="submit">Salvar time</button><button type="button" data-external-fan-default>Usar seleção padrão</button></div>
+  </form><p class="muted" data-external-fan-status role="status"></p></details>`);
   header.after(section);
  }
  let mini=section.querySelector(".arena-mural-mini");
@@ -2557,8 +2591,16 @@ function updateMuralMiniScore(data, today, age, live) {
   ?data.games.filter(item=>live.includes(item.status)&&Array.isArray(item.score)&&item.score.length===2&&item.score.every(Number.isInteger))
   :[];
  const preferred=externalMiniSettings.miniGame;
- const game=games.find(item=>externalMiniGameKey(item)===preferred) ||
+ const favoriteGame=externalFanMatch(games,externalFanTeam);
+ const game=favoriteGame||games.find(item=>externalMiniGameKey(item)===preferred) ||
   (externalMiniSettings.miniRotate===true&&games.length?games[Math.floor(Date.now()/15000)%games.length]:games[0]);
+ const suggestions=section.querySelector("#arenaExternalFanTeams");
+ const names=["São Paulo",...(data?.games||[]).flatMap(item=>[item.home,item.away])];
+ const options=[...new Set(names.filter(Boolean))].map(name=>`<option value="${esc(name)}"></option>`).join("");
+ if(suggestions.dataset.options!==options){suggestions.innerHTML=options;suggestions.dataset.options=options;}
+ const fanStatus=section.querySelector("[data-external-fan-status]");
+ const fanText=externalFanTeam?`Time favorito: ${externalFanTeam}. ${favoriteGame?"Jogo em destaque.":"Mostrando a seleção padrão enquanto o time não tem placar ao vivo."}`:"Usando a seleção padrão.";
+ if(fanStatus.textContent!==fanText)fanStatus.textContent=fanText;
  const status=section.querySelector("[data-mini-status]");
  const detail=!data?"Aguardando os dados da fonte de placares.":
   data.day!==today||!Number.isFinite(age)||age<0||age>35*60000?"Aguardando dados recentes para exibir um placar ao vivo.":
@@ -2573,7 +2615,7 @@ function updateMuralMiniScore(data, today, age, live) {
  const minute=externalMiniMinute(game.minute,game.extra);
  const time=[phase,minute].filter(Boolean).join(" · ")||"Em andamento";
  const team=(name,logo)=>`<span class="arena-mini-team">${typeof logo==="string"&&/^https:\/\/media\.api-sports\.io\/football\/teams\/\d+\.png$/.test(logo)?`<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}<span>${esc(name)}</span></span>`;
- const content=`<small>${esc(game.league)} · ${esc(time)}</small><strong class="arena-mini-scoreline">${team(game.home,game.homeLogo)}<b>${esc(score)}</b>${team(game.away,game.awayLogo)}</strong><small>Acompanhar partida ↗</small>`;
+ const content=`<small>${favoriteGame?"Seu time · ":""}${esc(game.league)} · ${esc(time)}</small><strong class="arena-mini-scoreline">${team(game.home,game.homeLogo)}<b>${esc(score)}</b>${team(game.away,game.awayLogo)}</strong><small>Acompanhar partida ↗</small>`;
  updateExternalMiniEvents(section,game.events);
  if(!mini){
   mini=document.createElement("a");
