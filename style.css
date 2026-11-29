@@ -3790,3 +3790,6 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 .arena-external-fan summary { cursor:pointer; }
 .arena-external-fan form { margin-block-start:8px; }
 .arena-external-fan .toolbar { flex-wrap:wrap; }
+
+/* Arena: controle do placar flutuante */
+.arena-mural-live [data-external-pip] { min-block-size:44px; }

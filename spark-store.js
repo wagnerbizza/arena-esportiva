@@ -1116,7 +1116,7 @@ export async function connectSpark({
       const before = snap.data();
       if (before.deleted === true) throw Error("Este operador foi removido e está disponível apenas para consulta.");
       const granted=access==="active"?[...new Set(permissions===undefined?(before.permissions||[]):permissions)]:[];
-      if(granted.some(p=>!["rosters","matchesCreate","championships","gamesView","historyCorrections","editMatchPhases","correctMatchSport","operateAllGames","hidePublicGames","muralPublish","externalScores","externalNews","adjustBars"].includes(p)))throw Error("Permissão específica inválida.");
+      if(granted.some(p=>!["rosters","matchesCreate","championships","gamesView","historyCorrections","editMatchPhases","correctMatchSport","operateAllGames","hidePublicGames","muralPublish","externalScores","externalNews","adjustBars","configureExternalMini"].includes(p)))throw Error("Permissão específica inválida.");
       const editions = access === "active"
         ? [...new Set(followedEditions ?? before.followedEditions ?? [])] : [];
       const known = new Set(state.championships.map((c) => c.name + " • " + c.season));
@@ -1281,13 +1281,13 @@ export async function connectSpark({
         throw Error("Sem autorização para esta publicação.");
       await F.setDoc(F.doc(database,"externalSports",kind),{enabled},{merge:true});
     },
-    async saveExternalMiniScore(values,enabled) {
-      if(!(isOwner()||(authorized()&&(profile?.permissions||[]).includes("externalScores"))))
+    async saveExternalMiniScore(values) {
+      if(!(isOwner()||(authorized()&&(profile?.permissions||[]).includes("configureExternalMini"))))
         throw Error("Sem autorização para configurar o mini placar.");
       const ref=F.doc(database,"externalSports","scores");
       await F.runTransaction(database,async tx=>{
         const current=await tx.get(ref);
-        tx.set(ref,current.exists()?values:{enabled:enabled===true,...values},{merge:true});
+        tx.set(ref,current.exists()?values:{enabled:false,...values},{merge:true});
       });
     },
     watchMuralSettings(update) {

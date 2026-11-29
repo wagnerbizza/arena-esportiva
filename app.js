@@ -2110,7 +2110,7 @@ async function boot() {
   }
   render();
   try {
-    const { connectSpark } = await import("./spark-store.js?v=mini-placar-controles-1");
+    const { connectSpark } = await import("./spark-store.js?v=placar-flutuante-1");
     cloud = await connectSpark({
       config: C,
       privateView: admin,
@@ -2512,7 +2512,12 @@ let audienceAppearance={size:24,seconds:5,motion:true};
 let externalScoreOffset=0;
 let externalMiniSettings={},externalSports={},externalSportsScope="",externalSportsStops=[],externalScoresRequest,externalScoresData;
 const canEditExternal=kind=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes(externalSportsConfig[kind].permission)));
-const canManageExternal=()=>Object.keys(externalSportsConfig).some(canEditExternal);
+const externalAuthorizationOptions=[
+ ...Object.values(externalSportsConfig).map(item=>({...item,label:"Publicar "+item.label.toLowerCase()})),
+ {permission:"configureExternalMini",label:"Configurar mini placar e janela flutuante"}
+];
+const canConfigureExternalMini=()=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes("configureExternalMini")));
+const canManageExternal=()=>canConfigureExternalMini()||Object.keys(externalSportsConfig).some(canEditExternal);
 function externalSportsPanel(manage){
  if(C.demo||manage&&!canManageExternal())return "";
  return `<section class="${manage?"card":"arena-mural-external"}" data-external-sports="${manage?"manage":"public"}" ${manage?"":"hidden"}></section>`;
@@ -2569,11 +2574,58 @@ document.addEventListener("click",event=>{
  button.form.requestSubmit();
 });
 
+let externalPipWindow=null;
+function externalPipOpen(){return Boolean(externalPipWindow&&!externalPipWindow.closed);}
+function updateExternalPip(mini){
+ if(!externalPipOpen())return;
+ const layout=externalPipWindow.document.querySelector("main");
+ const markup=mini?.outerHTML||"<p>Aguardando placar ao vivo…</p>";
+ if(layout.dataset.markup!==markup){
+  layout.innerHTML=markup;
+  layout.dataset.markup=markup;
+ }
+}
+document.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-external-pip]");
+ if(!button||!window.documentPictureInPicture)return;
+ if(externalPipOpen()){externalPipWindow.focus();return;}
+ try{
+  const popup=await window.documentPictureInPicture.requestWindow({width:350,height:200});
+  externalPipWindow=popup;
+  popup.document.title="Placar da Arena";
+  popup.document.documentElement.lang="pt-BR";
+  const style=popup.document.createElement("style");
+  style.textContent=`body{margin:0;background:#142634;color:#eef5fa;font:15px system-ui}
+  main{padding:12px}a{display:grid;gap:8px;color:inherit;text-decoration:none}
+  .arena-mini-scoreline{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+  .arena-mini-team{display:grid;justify-items:center;text-align:center;overflow-wrap:anywhere}
+  img{width:30px;height:30px;object-fit:contain}small{color:#b7d5e3}`;
+  popup.document.head.append(style);
+  popup.document.body.append(popup.document.createElement("main"));
+  popup.addEventListener("pagehide",()=>{if(externalPipWindow===popup)externalPipWindow=null;},{once:true});
+  updateExternalPip(app.querySelector(".arena-mural-mini"));
+ }catch{toast("Não foi possível abrir a janela flutuante.",true);}
+});
+function updateExternalPipControl(section,mini){
+ let button=section.querySelector("[data-external-pip]");
+ const enabled=externalMiniSettings.miniPipEnabled!==false;
+ if(!enabled&&externalPipOpen())externalPipWindow.close();
+ if(!enabled||!window.documentPictureInPicture||!mini){button?.remove();updateExternalPip(null);return;}
+ if(!button){
+  button=document.createElement("button");
+  button.type="button";
+  button.dataset.externalPip="";
+  button.textContent="Abrir placar flutuante";
+  mini.after(button);
+ }
+ updateExternalPip(mini);
+}
+
 function updateMuralMiniScore(data, today, age, live) {
  const header=app.querySelector("[data-mural-public] .arena-mural-header");
  if(!header)return;
  let section=header.parentElement.querySelector(".arena-mural-live");
- if(!externalSports.scores||externalMiniSettings.miniEnabled===false){section?.remove();return;}
+ if(!externalSports.scores||externalMiniSettings.miniEnabled===false){section?.remove();if(externalPipOpen())externalPipWindow.close();return;}
  if(!section){
   section=document.createElement("section");
   section.className="arena-mural-live";
@@ -2607,7 +2659,7 @@ function updateMuralMiniScore(data, today, age, live) {
   game?"Última atualização da fonte: "+format(data.updatedAt)+". Os gols podem aparecer com atraso.":
   "Nenhum jogo com placar ao vivo nesta atualização. Última consulta: "+format(data.updatedAt)+".";
  if(status.textContent!==detail)status.textContent=detail;
- if(!game){mini?.remove();section.querySelector(".arena-mini-events")?.remove();return;}
+ if(!game){mini?.remove();section.querySelector(".arena-mini-events")?.remove();updateExternalPipControl(section,null);return;}
  const link=new URL("https://www.google.com/search");
  link.searchParams.set("q",[game.home,game.away,game.league,today,"placar ao vivo"].join(" "));
  const score=game.score.join(" × ");
@@ -2629,6 +2681,7 @@ function updateMuralMiniScore(data, today, age, live) {
  mini.style.setProperty("--arena-mini-width",(Number.isInteger(width)&&width>=180&&width<=480?width:280)+"px");
  mini.href=preferred===externalMiniGameKey(game)&&typeof official==="string"&&/^https:\/\//i.test(official)?official:link.href;
  if(mini.dataset.content!==content){mini.innerHTML=content;mini.dataset.content=content;}
+ updateExternalPipControl(section,mini);
 }
 
 function externalMiniRefreshSeconds(){
@@ -2651,21 +2704,22 @@ function externalMiniForm(data,today){
  <label>Largura do mini placar (px)<input type="number" name="miniWidth" min="180" max="480" required value="${esc(externalMiniSettings.miniWidth??280)}"></label>
  <label>Verificar novos placares<select name="miniRefreshSeconds">${[15,30,60].map(seconds=>`<option value="${seconds}" ${externalMiniRefreshSeconds()===seconds?"selected":""}>${seconds} segundos</option>`).join("")}</select></label>
  <p class="muted">O mural procura novos dados nesse intervalo. A coleta na API é feita pelo GitHub Actions.</p>
+ <label><input type="checkbox" name="miniPipEnabled" ${externalMiniSettings.miniPipEnabled===false?"":"checked"}> Permitir placar flutuante em navegadores compatíveis</label>
  <button type="submit">Salvar mini placar</button></form>`;
 }
 function updateExternalSports(){
  const panel=app.querySelector("[data-external-sports]");if(!panel)return;
  const manage=panel.dataset.externalSports==="manage";
  const kinds=Object.keys(externalSportsConfig).filter(kind=>manage?canEditExternal(kind):externalSports[kind]);
- panel.hidden=!kinds.length;
- if(!kinds.length)return;
+ const showMiniSettings=manage&&canConfigureExternalMini();
+ panel.hidden=!kinds.length&&!showMiniSettings;
  const data=externalScoresData;
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
  const fresh=data?.day===today;
  const age=data?.updatedAt?Date.now()-Date.parse(data.updatedAt):Infinity;
  const live=["1H","HT","2H","ET","BT","P","LIVE","INT","SUSP"];
  if(!manage)updateMuralMiniScore(data,today,age,live);
- if(!kinds.length)return;
+ if(!kinds.length&&!showMiniSettings)return;
  const scores=fresh&&data.games.length?data.games.map(game=>{
   const status=live.includes(game.status)?(age<=35*60000?"Em andamento":"Placar sem atualização recente"):
    ["FT","AET","PEN"].includes(game.status)?"Encerrado":({NS:"Agendado",TBD:"Horário a definir",PST:"Adiado",CANC:"Cancelado",SUSP:"Suspenso",INT:"Interrompido"}[game.status]||"Consulte a fonte");
@@ -2678,14 +2732,14 @@ function updateExternalSports(){
   search.searchParams.set("q",[game.home,game.away,game.league,data.day].join(" "));
   return `<article class="arena-external-score"><small>${esc(game.league)}${game.round?" · "+esc(game.round):""}</small><h4 class="arena-external-match">${teamBadge(game.home,game.homeLogo)}<b>${esc(score)}</b>${teamBadge(game.away,game.awayLogo)}</h4><p>${esc(status)}${game.status==="NS"&&game.date?" · "+esc(format(game.date)):""}${live.includes(game.status)&&age<=35*60000&&Number.isInteger(game.minute)?" · "+game.minute+"′":""}</p><a href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">Acompanhar partida ↗</a></article>`;
  }).join(""):`<p>${!data?"Placares indisponíveis no momento.":fresh?"Nenhuma partida publicada para hoje nas competições acompanhadas.":"Aguardando a atualização dos jogos de hoje."}</p>`;
- const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${manage&&canEditExternal("scores")?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
+ const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${showMiniSettings?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
  if(panel.dataset.content!==markup){
   const draft=panel.querySelector("#arenaExternalMiniForm[data-dirty]");
   panel.innerHTML=markup;panel.dataset.content=markup;
   if(draft)panel.querySelector("#arenaExternalMiniForm")?.replaceWith(draft);
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
- if(kinds.includes("scores")&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&!document.hidden){
+ if((kinds.includes("scores")||showMiniSettings)&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
   externalScoresRequest=Date.now();
   fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
    .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
@@ -2704,7 +2758,7 @@ document.addEventListener("click",event=>{
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.classList.contains("reduce-motion");
  rail.scrollBy({left:Number(button.dataset.externalStep)*distance,behavior:reduced?"instant":"smooth"});
 });
-setInterval(()=>{if(!admin&&!document.hidden&&externalSports.scores)updateExternalSports();},15000);
+setInterval(()=>{if(!admin&&(!document.hidden||externalPipOpen())&&externalSports.scores)updateExternalSports();},15000);
 document.addEventListener("input",event=>{
  event.target.closest("#arenaExternalMiniForm")?.setAttribute("data-dirty","");
 });
@@ -2712,7 +2766,7 @@ document.addEventListener("submit",async event=>{
  const form=event.target;
  if(form.id!=="arenaExternalMiniForm")return;
  event.preventDefault();
- if(!canEditExternal("scores")||!cloud)return;
+ if(!canConfigureExternalMini()||!cloud)return;
  const button=form.querySelector("button[type=submit]");
  if(button.disabled)return;
  button.disabled=true;
@@ -2722,7 +2776,7 @@ document.addEventListener("submit",async event=>{
   const miniLink=String(values.get("miniLink")||"").trim();
   if(miniLink&&!miniGame)throw Error("Escolha a partida que usará o link oficial.");
   await cloud.saveExternalMiniScore({miniEnabled:values.has("miniEnabled"),miniRotate:values.has("miniRotate"),
-   miniGame,miniLink,miniWidth:Number(values.get("miniWidth")),miniRefreshSeconds:Number(values.get("miniRefreshSeconds"))},externalSports.scores);
+   miniGame,miniLink,miniPipEnabled:values.has("miniPipEnabled"),miniWidth:Number(values.get("miniWidth")),miniRefreshSeconds:Number(values.get("miniRefreshSeconds"))});
   form.removeAttribute("data-dirty");
   toast("Mini placar atualizado.");
  }catch(error){toast(error.message||"Não foi possível salvar o mini placar.",true);}
@@ -4168,6 +4222,7 @@ function updateOperationSummary(form) {
     ["matchCreatePermission", "Criar jogos"],
     ["muralPublishPermission","Publicar no mural"],
     ["externalScores","Publicar placares externos"],
+    ["configureExternalMini","Configurar mini placar e janela flutuante"],
     ["externalNews","Publicar notícias externas"],
     ["adjustBars","Personalizar barras"],
     ["gamesViewPermission", "Consultar todos os jogos publicados"],
@@ -4283,7 +4338,7 @@ function operatorAuthorizationGroups(operator,editionOptions) {
   `<label class="confirmation-check"><input type="checkbox" name="phaseEditPermission" ${checked("editMatchPhases")}><span>Mudar fase, grupo, chave ou rodada.</span></label>`,permissions.includes("editMatchPhases")?1:0);
  const registrations=authorizationSection("records","Fazer cadastros","Cada caixa libera um cadastro. Para operar um jogo criado, marque o jogo ou seu campeonato nas opções acima.",`<label class="confirmation-check"><input type="checkbox" name="rosterPermission" ${checked("rosters")}><span>Criar, editar e importar equipes e jogadores.</span></label><label class="confirmation-check"><input type="checkbox" name="championshipPermission" ${checked("championships")}><span>Criar e editar campeonatos e temporadas.</span></label><label class="confirmation-check"><input type="checkbox" name="matchCreatePermission" ${checked("matchesCreate")}><span>Criar novos jogos.</span></label>`,permissions.filter(id=>["rosters","championships","matchesCreate"].includes(id)).length);
  const viewing=authorizationSection("view","Só consultar jogos","As opções abaixo liberam consulta. Para registrar lances, use Operar campeonatos ou Operar jogos avulsos.",`<fieldset><legend>Campeonatos para consultar</legend>${editionOptions}<label class="confirmation-check"><input type="checkbox" name="gamesViewPermission" ${checked("gamesView")}><span>Consultar todos os jogos publicados.</span></label></fieldset>`,(operator.followedEditions||[]).length+(permissions.includes("gamesView")?1:0));
- return `${operateAll}${authorizationSection("bar-settings","Configurações das barras","Libera os ajustes pela engrenagem, clique direito e toque prolongado.",`<label class="confirmation-check"><input type="checkbox" name="adjustBars" ${checked("adjustBars")}><span>Personalizar barras</span></label>`,permissions.includes("adjustBars")?1:0)}${authorizationSection("external-sports","Publicação esportiva externa","Delegue cada tipo de publicação separadamente.",Object.entries(externalSportsConfig).map(([kind,item])=>`<label class="confirmation-check"><input type="checkbox" name="${item.permission}" ${checked(item.permission)}><span>Publicar ${item.label.toLowerCase()}</span></label>`).join(""),Object.values(externalSportsConfig).filter(item=>permissions.includes(item.permission)).length)}${authorizationSection("mural","Mural de recados","Publicação de recados gerais, independentemente dos jogos.",`<label class="confirmation-check"><input type="checkbox" name="muralPublishPermission" ${checked("muralPublish")}><span>Publicar no mural</span></label>`,permissions.includes("muralPublish")?1:0)}<div class="toolbar"><button type="button" data-permissions-expand="true">Expandir autorizações</button><button type="button" data-permissions-expand="false">Recolher autorizações</button></div>${operations}${matches}${publication}${history}${sportCorrection}${phases}${registrations}${viewing}`;
+ return `${operateAll}${authorizationSection("bar-settings","Configurações das barras","Libera os ajustes pela engrenagem, clique direito e toque prolongado.",`<label class="confirmation-check"><input type="checkbox" name="adjustBars" ${checked("adjustBars")}><span>Personalizar barras</span></label>`,permissions.includes("adjustBars")?1:0)}${authorizationSection("external-sports","Publicação esportiva externa","Delegue cada tipo de publicação separadamente.",externalAuthorizationOptions.map(item=>`<label class="confirmation-check"><input type="checkbox" name="${item.permission}" ${checked(item.permission)}><span>${item.label}</span></label>`).join(""),externalAuthorizationOptions.filter(item=>permissions.includes(item.permission)).length)}${authorizationSection("mural","Mural de recados","Publicação de recados gerais, independentemente dos jogos.",`<label class="confirmation-check"><input type="checkbox" name="muralPublishPermission" ${checked("muralPublish")}><span>Publicar no mural</span></label>`,permissions.includes("muralPublish")?1:0)}<div class="toolbar"><button type="button" data-permissions-expand="true">Expandir autorizações</button><button type="button" data-permissions-expand="false">Recolher autorizações</button></div>${operations}${matches}${publication}${history}${sportCorrection}${phases}${registrations}${viewing}`;
 }
 document.addEventListener("click",event=>{
  const button=event.target.closest("[data-permissions-expand]");if(!button||role!=="admin")return;
@@ -4319,7 +4374,7 @@ function usersView() {
     permissions.includes("championships") && "Campeonatos",
     permissions.includes("matchesCreate") && "Novas partidas",
   ].filter(Boolean).join(", ") || "Nenhum";
-  const permissionNames={adjustBars:"Personalizar barras",externalScores:"Publicar placares externos",externalNews:"Publicar notícias externas",muralPublish:"Publicar no mural",hidePublicGames:"Ocultar jogos do público",operateAllGames:"Operar tudo",rosters:"Equipes e jogadores",championships:"Campeonatos",matchesCreate:"Novas partidas",gamesView:"Acompanhar todos os jogos",historyCorrections:"Anular lances com justificativa",editMatchPhases:"Editar grupos e chaves",correctMatchSport:"Corrigir modalidade dos jogos liberados"};
+  const permissionNames={adjustBars:"Personalizar barras",externalScores:"Publicar placares externos",configureExternalMini:"Configurar mini placar e janela flutuante",externalNews:"Publicar notícias externas",muralPublish:"Publicar no mural",hidePublicGames:"Ocultar jogos do público",operateAllGames:"Operar tudo",rosters:"Equipes e jogadores",championships:"Campeonatos",matchesCreate:"Novas partidas",gamesView:"Acompanhar todos os jogos",historyCorrections:"Anular lances com justificativa",editMatchPhases:"Editar grupos e chaves",correctMatchSport:"Corrigir modalidade dos jogos liberados"};
   const accessAuditRows=(state.accessAudit||[]).slice().sort((a,b)=>(b.at?.toMillis?.()||0)-(a.at?.toMillis?.()||0));
   const accessAuditDate=value=>value?.toDate?.().toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})||"Aguardando confirmação do servidor";
   const accessAuditValue=(key,value)=>{
@@ -4405,7 +4460,7 @@ document.addEventListener("submit", async (e) => {
           toast(user?.emailVerified ? "Solicitação registrada. Aguarde a aprovação do administrador principal." : "Solicitação registrada. Confira a confirmação enviada ao seu e-mail.");
         } else {
           await cloud.manageUser({userId:d.userId, access:d.access,
-            matches: new FormData(f).getAll("assignedMatches"), followedEditions: new FormData(f).getAll("followedEditions"), operatedChampionships: new FormData(f).getAll("operatedChampionships"), permissions:[...(f.elements.adjustBars?.checked?["adjustBars"]:[]),...Object.values(externalSportsConfig).filter(item=>f.elements[item.permission]?.checked).map(item=>item.permission),...(f.elements.muralPublishPermission?.checked?["muralPublish"]:[]),...(f.elements.hidePublicPermission.checked?["hidePublicGames"]:[]),...(f.elements.operateAllPermission.checked?["operateAllGames"]:[]),...(f.elements.rosterPermission.checked?["rosters"]:[]),...(f.elements.matchCreatePermission.checked?["matchesCreate"]:[]),...(f.elements.championshipPermission.checked?["championships"]:[]),...(f.elements.gamesViewPermission.checked?["gamesView"]:[]),...(f.elements.historyCorrectPermission.checked?["historyCorrections"]:[]),...(f.elements.phaseEditPermission.checked?["editMatchPhases"]:[]),...(f.elements.matchSportCorrectionPermission.checked?["correctMatchSport"]:[])], reason:d.reason});
+            matches: new FormData(f).getAll("assignedMatches"), followedEditions: new FormData(f).getAll("followedEditions"), operatedChampionships: new FormData(f).getAll("operatedChampionships"), permissions:[...(f.elements.adjustBars?.checked?["adjustBars"]:[]),...externalAuthorizationOptions.filter(item=>f.elements[item.permission]?.checked).map(item=>item.permission),...(f.elements.muralPublishPermission?.checked?["muralPublish"]:[]),...(f.elements.hidePublicPermission.checked?["hidePublicGames"]:[]),...(f.elements.operateAllPermission.checked?["operateAllGames"]:[]),...(f.elements.rosterPermission.checked?["rosters"]:[]),...(f.elements.matchCreatePermission.checked?["matchesCreate"]:[]),...(f.elements.championshipPermission.checked?["championships"]:[]),...(f.elements.gamesViewPermission.checked?["gamesView"]:[]),...(f.elements.historyCorrectPermission.checked?["historyCorrections"]:[]),...(f.elements.phaseEditPermission.checked?["editMatchPhases"]:[]),...(f.elements.matchSportCorrectionPermission.checked?["correctMatchSport"]:[])], reason:d.reason});
           managedUserId = "";
           toast("Permissões salvas e registradas no histórico.");
         }
