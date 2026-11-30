@@ -1272,6 +1272,13 @@ export async function connectSpark({
         throw Error("Sem autorização para personalizar barras.");
       await F.setDoc(F.doc(database,"audienceAppearance","main"),values);
     },
+    watchScoreTokenExpiry(update) {
+      return F.onSnapshot(F.doc(database,"arenaIntegrations","scoreScheduler"),
+        snapshot=>update(snapshot.data()?.expiresOn||"",false),()=>update("",true));
+    },
+    async saveScoreTokenExpiry(expiresOn) {
+      await F.setDoc(F.doc(database,"arenaIntegrations","scoreScheduler"),{expiresOn});
+    },
     watchExternalSports(kind,update) {
       return F.onSnapshot(F.doc(database,"externalSports",kind),snapshot=>update(snapshot.data()?.enabled===true,snapshot.data()||{}),()=>update(false,{}));
     },
