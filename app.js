@@ -6218,7 +6218,6 @@ function muralPublicCard(){
  return C.demo?"":`<section class="card" data-mural-public aria-labelledby="arenaMuralTitle">
    <div class="arena-mural-header"><h2 id="arenaMuralTitle">Mural da Arena</h2>
    <span class="arena-mural-field" aria-hidden="true"><i></i></span></div>
-   <div class="toolbar"><a href="https://ge.globo.com/agenda/" target="_blank" rel="noopener noreferrer">Acompanhar jogos externos <span class="muted">(abre em nova aba)</span></a></div>
    <div class="arena-mural-scroll" role="region" aria-label="Conteúdo do mural" tabindex="0">
    <h3 class="arena-mural-school-heading">Arena escolar · Jogos e recados</h3>
    <div data-mural-slide aria-live="off"></div>
@@ -6231,6 +6230,7 @@ function muralPublicCard(){
    ${externalSportsPanel(false)}
    <details class="arena-mural-locations"><summary>Esporte em diferentes locais</summary><p>O local aparece nos detalhes de cada partida. Consulte a agenda para acompanhar os próximos jogos.</p><button type="button" data-public-area="schedule">Ver agenda escolar</button></details>
    </div>
+   <div class="toolbar"><a class="muted" href="https://ge.globo.com/agenda/" target="_blank" rel="noopener noreferrer" aria-label="Acompanhar jogos externos (abre em nova aba)">Acompanhar jogos externos <span aria-hidden="true">↗</span></a></div>
  </section>`;
 }
 function setMuralBallPath(ball){
