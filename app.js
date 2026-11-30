@@ -6318,12 +6318,15 @@ document.addEventListener("click",event=>{
  showMuralSlide(Number(button.dataset.muralStep)||0,true);
 });
 muralMotion.addEventListener("change",()=>showMuralSlide());
-setInterval(()=>{
+function advanceMuralIfDue(){
  const box=app.querySelector("[data-mural-public]");
- if(!box||document.hidden||box.matches(":hover,:focus-within")||Date.now()<muralNext)return;
+ if(!box||document.hidden||box.matches(":hover")||box.querySelector(":focus-visible")||Date.now()<muralNext)return;
  muralNext=Date.now()+muralSettings.seconds*1000;
  showMuralSlide(!muralSettings.auto||muralPaused||muralMotion.matches||document.documentElement.classList.contains("reduce-motion")?0:1);
-},1000);
+}
+document.addEventListener("visibilitychange",advanceMuralIfDue);
+window.addEventListener("pageshow",advanceMuralIfDue);
+setInterval(advanceMuralIfDue,1000);
 const muralFileTypes={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",pdf:"application/pdf",zip:"application/zip"};
 const muralFileLimit=200*1024;
 function muralLink(value){
