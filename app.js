@@ -6218,6 +6218,7 @@ function muralPublicCard(){
  return C.demo?"":`<section class="card" data-mural-public aria-labelledby="arenaMuralTitle">
    <div class="arena-mural-header"><h2 id="arenaMuralTitle">Mural da Arena</h2>
    <span class="arena-mural-field" aria-hidden="true"><i></i></span></div>
+   <div class="toolbar"><a href="https://ge.globo.com/agenda/" target="_blank" rel="noopener noreferrer">Acompanhar jogos externos <span class="muted">(abre em nova aba)</span></a></div>
    <div class="arena-mural-scroll" role="region" aria-label="Conteúdo do mural" tabindex="0">
    <h3 class="arena-mural-school-heading">Arena escolar · Jogos e recados</h3>
    <div data-mural-slide aria-live="off"></div>
