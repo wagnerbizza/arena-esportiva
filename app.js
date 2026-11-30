@@ -2484,7 +2484,7 @@ const externalSportsConfig={
  news:{permission:"externalNews",label:"Notícias esportivas externas"}
 };
 let audienceAppearance={size:24,seconds:5,motion:true};
-let externalScoreOffset=0;
+let externalScoreOffset=0,externalScoreSourceError="";
 let externalMiniSettings={},externalSports={},externalSportsScope="",externalSportsStops=[],externalScoresRequest,externalScoresData;
 const canEditExternal=kind=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes(externalSportsConfig[kind].permission)));
 const externalAuthorizationOptions=[
@@ -2775,7 +2775,7 @@ function updateExternalSports(){
   search.searchParams.set("q",[game.home,game.away,game.league,data.day].join(" "));
   return `<article class="arena-external-score" data-external-score-index="${index}"><small>${esc(game.league)}${game.round?" · "+esc(game.round):""}</small><h4 class="arena-external-match">${teamBadge(game.home,game.homeLogo)}<b>${esc(score)}</b>${teamBadge(game.away,game.awayLogo)}</h4><p>${esc(status)}${game.status==="NS"&&game.date?" · "+esc(format(game.date)):""}${live.includes(game.status)&&age<=35*60000&&Number.isInteger(game.minute)?" · "+game.minute+"′":""}</p><a href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">Acompanhar partida ↗</a></article>`;
  }).join(""):`<p>${!data?"Placares indisponíveis no momento.":fresh?"Nenhuma partida publicada para hoje nas competições acompanhadas.":"Aguardando a atualização dos jogos de hoje."}</p>`;
- const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${showMiniSettings?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
+ const markup=`<h2>${manage?"Publicação esportiva":"Jogos e notícias externas"}</h2>${manage&&kinds.includes("scores")&&externalScoreSourceError?`<p class="muted">Falha na fonte de placares: ${esc(externalScoreSourceError)}. Exibindo os últimos dados disponíveis.</p>`:""}${showMiniSettings?externalMiniForm(data,today):""}${kinds.map(kind=>`<section><h3>${externalSportsConfig[kind].label}</h3>${manage?`<button type="button" data-external-toggle="${kind}" aria-pressed="${Boolean(externalSports[kind])}">${externalSports[kind]?"Retirar do painel público":"Exibir no painel público"}</button>`:""}${kind==="scores"?`<p class="muted">Brasileirão Série A, Paulista e Libertadores · API-Football${data?.updatedAt?" · Consulta em "+esc(format(data.updatedAt)):""}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>${fresh&&data.games.length>1?`<div class="toolbar"><button type="button" data-external-step="-1" aria-label="Placar externo anterior">←</button><button type="button" data-external-step="1" aria-label="Próximo placar externo">→</button></div>`:""}`:`<arena-news>Carregando manchetes…</arena-news><p><a href="https://agenciabrasil.ebc.com.br/esportes" target="_blank" rel="noopener noreferrer">Agência Brasil · Esportes ↗</a></p>`}</section>`).join("")}`;
  if(bar){
   const source=data?.updatedAt?`Última consulta: ${esc(format(data.updatedAt))}`:"Aguardando a consulta da API-Football.";
   const cards=`<p class="muted">${source}</p><div class="arena-external-scores" tabindex="0" role="region" aria-label="Placares externos">${scores}</div>`;
@@ -2799,8 +2799,15 @@ function updateExternalSports(){
  }
  if((kinds.includes("scores")||showMiniSettings||bar)&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
   externalScoresRequest=Date.now();
-  fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
-   .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
+  const readScores=async url=>{
+   const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000)});
+   return response.ok?response.json():null;
+  };
+  readScores("https://arena-placares-diretos.wagnerbizza.workers.dev/placares.json").catch(()=>null)
+   .then(payload=>{
+    externalScoreSourceError=typeof payload?.sourceStatus?.error==="string"?payload.sourceStatus.error:"";
+    return Array.isArray(payload?.games)?payload:readScores("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json");
+   }).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
    .catch(()=>{}).finally(()=>updateExternalSports());
  }
 }
