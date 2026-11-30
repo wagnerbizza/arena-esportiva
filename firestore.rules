@@ -383,9 +383,9 @@ service cloud.firestore {
     && d.id == uid && nonempty(d.name,100) && bounded(d.email,254)
     && d.role in ['pending','operator'] && d.enabled is bool && d.matches is list && d.matches.size() <= 100
     && d.matches.toSet().size() == d.matches.size()
-    && d.get('permissions',[]) is list && d.get('permissions',[]).size() <= 6
+    && d.get('permissions',[]) is list && d.get('permissions',[]).size() <= 7
     && d.get('permissions',[]).toSet().size() == d.get('permissions',[]).size()
-    && d.get('permissions',[]).hasOnly(['rosters','matchesCreate','championships','gamesView','historyCorrections','muralPublish'])
+    && d.get('permissions',[]).hasOnly(['rosters','matchesCreate','championships','gamesView','historyCorrections','muralPublish','manageScoreToken'])
     && d.get('followedEditions',[]) is list && d.get('followedEditions',[]).size() <= 20
     && d.get('followedEditions',[]).toSet().size() == d.get('followedEditions',[]).size()
     && ((d.role == 'operator' && d.enabled) || d.get('followedEditions',[]) == [])
