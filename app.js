@@ -2085,7 +2085,7 @@ async function boot() {
   }
   render();
   try {
-    const { connectSpark } = await import("./spark-store.js?v=placar-flutuante-1");
+    const { connectSpark } = await import("./spark-store.js?v=token-placares-1");
     cloud = await connectSpark({
       config: C,
       privateView: admin,
@@ -2489,10 +2489,75 @@ let externalMiniSettings={},externalSports={},externalSportsScope="",externalSpo
 const canEditExternal=kind=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes(externalSportsConfig[kind].permission)));
 const externalAuthorizationOptions=[
  ...Object.values(externalSportsConfig).map(item=>({...item,label:"Publicar "+item.label.toLowerCase()})),
- {permission:"configureExternalMini",label:"Configurar mini placar e janela flutuante"}
+ {permission:"configureExternalMini",label:"Configurar mini placar e janela flutuante"},
+ {permission:"manageScoreToken",label:"Gerenciar integração de placares externos"}
 ];
 const canConfigureExternalMini=()=>!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes("configureExternalMini")));
-const canManageExternal=()=>canConfigureExternalMini()||Object.keys(externalSportsConfig).some(canEditExternal);
+let scoreTokenExpiry="",scoreTokenReadError=false,scoreTokenScope="",stopScoreToken;
+function scoreTokenDays(){
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
+ return Math.round((Date.parse(scoreTokenExpiry)-Date.parse(today))/86400000);
+}
+function scoreTokenMessage(){
+ if(scoreTokenReadError)return "Não foi possível consultar a validade registrada.";
+ if(!scoreTokenExpiry)return "Validade do token ainda não registrada.";
+ const date=scoreTokenExpiry.split("-").reverse().join("/");
+ const days=scoreTokenDays();
+ return days<0?"Token dos placares externos vencido em "+date+".":days===0?"Token dos placares externos vence hoje.":"Token dos placares externos vence em "+days+" dia(s) ("+date+").";
+}
+function scoreTokenNotice(){
+ return canManageScoreToken()?'<div class="public-notice" data-score-token-notice hidden><strong data-score-token-status></strong> <button type="button" data-section="externalSports">Abrir integração</button></div>':"";
+}
+function scoreTokenPanel(){
+ if(!canManageScoreToken())return "";
+ return `<section class="card"><h2>Integração de placares externos</h2>
+ <p data-score-token-status>${esc(scoreTokenMessage())}</p>
+ <p data-score-token-publication>Consultando a última publicação.</p>
+ <div class="toolbar">
+ <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Gerar token no GitHub</a>
+ <a href="https://dash.cloudflare.com/420af5359e05a926006ae9c897ee768b/workers/services/view/arena-agendador-placares/production/settings" target="_blank" rel="noopener">Abrir configurações do Worker</a>
+ </div>
+ <ol><li>No GitHub, selecione somente arena-esportiva e conceda Actions → Read and write.</li>
+ <li>No VS Code, execute a tarefa <strong>Arena: renovar token dos placares</strong> e cole o token no campo oculto. A tarefa usa sua sessão da Cloudflare.</li>
+ <li>Depois de atualizar o segredo, registre a data de vencimento exibida pelo GitHub.</li></ol>
+ <form id="arenaScoreTokenForm"><label for="arenaScoreTokenExpiry">Data de vencimento</label>
+ <input id="arenaScoreTokenExpiry" name="expiresOn" type="date" min="2000-01-01" max="2099-12-31" value="${esc(scoreTokenExpiry)}" required>
+ <button type="submit">Salvar validade</button></form></section>`;
+}
+function updateScoreTokenPanel(){
+ if(!canManageScoreToken())return;
+ const notice=app.querySelector("[data-score-token-notice]");
+ if(notice)notice.hidden=!scoreTokenReadError&&Boolean(scoreTokenExpiry)&&scoreTokenDays()>7;
+ for(const status of app.querySelectorAll("[data-score-token-status]")){
+  const message=scoreTokenMessage();
+  if(status.textContent!==message)status.textContent=message;
+ }
+ const form=app.querySelector("#arenaScoreTokenForm");
+ if(form&&!form.hasAttribute("data-dirty"))form.elements.expiresOn.value=scoreTokenExpiry;
+ const publication=app.querySelector("[data-score-token-publication]");
+ if(publication)publication.textContent=externalScoresData?.updatedAt?
+  "Última publicação: "+format(externalScoresData.updatedAt):"Última publicação indisponível.";
+}
+document.addEventListener("input",event=>{
+ event.target.closest("#arenaScoreTokenForm")?.setAttribute("data-dirty","");
+});
+document.addEventListener("submit",async event=>{
+ const form=event.target;
+ if(form.id!=="arenaScoreTokenForm")return;
+ event.preventDefault();
+ if(!canManageScoreToken()||!cloud)return;
+ const button=form.querySelector("button[type=submit]");
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  await cloud.saveScoreTokenExpiry(form.elements.expiresOn.value);
+  form.removeAttribute("data-dirty");
+  toast("Validade do token registrada.");
+ }catch{toast("Não foi possível salvar a validade do token.",true);}
+ finally{button.disabled=false;}
+});
+const canManageScoreToken=()=>admin&&!C.demo&&(role==="admin"||(role==="operator"&&operatorPermissions.includes("manageScoreToken")));
+const canManageExternal=()=>canManageScoreToken()||canConfigureExternalMini()||Object.keys(externalSportsConfig).some(canEditExternal);
 function externalSportsPanel(manage){
  if(C.demo||manage&&!canManageExternal())return "";
  return `<section class="${manage?"card":"arena-mural-external"}" data-external-sports="${manage?"manage":"public"}" ${manage?"":"hidden"}></section>`;
@@ -2749,6 +2814,7 @@ function externalGamesBar(){
 }
 
 function updateExternalSports(){
+ updateScoreTokenPanel();
  const panel=app.querySelector("[data-external-sports]");
  const bar=app.querySelector("[data-external-games-body]");
  if(!panel&&!bar)return;
@@ -2762,7 +2828,7 @@ function updateExternalSports(){
  const age=data?.updatedAt?Date.now()-Date.parse(data.updatedAt):Infinity;
  const live=["1H","HT","2H","ET","BT","P","LIVE","INT","SUSP"];
  if(!manage)updateMuralMiniScore(data,today,age,live);
- if(!kinds.length&&!showMiniSettings&&!bar)return;
+ if(!kinds.length&&!showMiniSettings&&!bar&&!(manage&&canManageScoreToken()))return;
  const scores=fresh&&data.games.length?data.games.map((game,index)=>{
   const status=live.includes(game.status)?(age<=35*60000?"Em andamento":"Placar sem atualização recente"):
    ["FT","AET","PEN"].includes(game.status)?"Encerrado":({NS:"Agendado",TBD:"Horário a definir",PST:"Adiado",CANC:"Cancelado",SUSP:"Suspenso",INT:"Interrompido"}[game.status]||"Consulte a fonte");
@@ -2797,7 +2863,7 @@ function updateExternalSports(){
   if(draft)panel.querySelector("#arenaExternalMiniForm")?.replaceWith(draft);
   if(!manage){const rail=panel.querySelector(".arena-external-scores");if(rail)rail.scrollLeft=externalScoreOffset;}
  }
- if((kinds.includes("scores")||showMiniSettings||bar)&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
+ if((kinds.includes("scores")||showMiniSettings||bar||(manage&&canManageScoreToken()))&&(!externalScoresRequest||Date.now()-externalScoresRequest>=externalMiniRefreshSeconds()*1000)&&(!document.hidden||externalPipOpen())){
   externalScoresRequest=Date.now();
   fetch("https://raw.githubusercontent.com/wagnerbizza/arena-esportiva/arena-dados-placares/placares.json",{cache:"no-store",signal:AbortSignal.timeout(8000)})
    .then(response=>response.ok?response.json():null).then(payload=>{if(Array.isArray(payload?.games))externalScoresData=payload;})
@@ -2841,6 +2907,14 @@ document.addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 function syncExternalSports(){
+ const tokenScope=cloud&&canManageScoreToken()?user?.uid||"":"";
+ if(tokenScope!==scoreTokenScope){
+  stopScoreToken?.();scoreTokenScope=tokenScope;scoreTokenExpiry="";scoreTokenReadError=false;
+  stopScoreToken=tokenScope?cloud.watchScoreTokenExpiry((date,error)=>{
+   if(tokenScope!==scoreTokenScope)return;
+   scoreTokenExpiry=date;scoreTokenReadError=error;updateScoreTokenPanel();
+  }):null;
+ }
  const scope=cloud&&!C.demo?admin?(user?.uid||""):"public":"";
  if(scope!==externalSportsScope){
   externalSportsStops.forEach(stop=>stop());externalSportsStops=[];externalSports={};externalSportsScope=scope;
@@ -2867,7 +2941,7 @@ function syncExternalSports(){
  updateExternalSports();
 }
 setInterval(()=>{
- if(document.hidden||!app.querySelector("[data-external-sports]:not([hidden]),[data-external-games-body]"))return;
+ if(document.hidden||!app.querySelector("[data-external-sports]:not([hidden]),[data-external-games-body],[data-score-token-publication],[data-score-token-notice]"))return;
  externalScoresRequest=null;updateExternalSports();
 },120000);
 document.addEventListener("click",async event=>{
@@ -2908,7 +2982,7 @@ function publicMatches(filter) {
       : empty("Nenhuma partida publicada para esta seleção.");
 }
 function view() {
-  if(section==="externalSports")return externalSportsPanel(true);
+  if(section==="externalSports")return scoreTokenPanel()+externalSportsPanel(true);
   if(section==="mural")return canManageMural()?muralManage():empty("Mural indisponível para este perfil.");
   if(section==="operation")return cabinView();
   if(section==="reportCenter")return reportCenter();
@@ -2931,7 +3005,7 @@ function view() {
   if (section === "championships" && canManageChampionships()) return championshipsView();
   if (section === "users" && role === "admin") return usersView();
   if (section === "audience")return C.demo ? empty("A audiência está disponível no painel conectado.") : audienceView();
-  if (section === "overview")return overviewMatchView() + fanFavoritePanel();
+  if (section === "overview")return scoreTokenNotice()+overviewMatchView() + fanFavoritePanel();
   if (section === "coachingStaff" && canManageRosters()) return coachingStaffView();
   if (section === "teams") return teamsDirectoryView();
   if (section === "players" && !playerFormOpen)
@@ -4432,7 +4506,7 @@ function usersView() {
     permissions.includes("championships") && "Campeonatos",
     permissions.includes("matchesCreate") && "Novas partidas",
   ].filter(Boolean).join(", ") || "Nenhum";
-  const permissionNames={adjustBars:"Personalizar barras",externalScores:"Publicar placares externos",configureExternalMini:"Configurar mini placar e janela flutuante",externalNews:"Publicar notícias externas",muralPublish:"Publicar no mural",hidePublicGames:"Ocultar jogos do público",operateAllGames:"Operar tudo",rosters:"Equipes e jogadores",championships:"Campeonatos",matchesCreate:"Novas partidas",gamesView:"Acompanhar todos os jogos",historyCorrections:"Anular lances com justificativa",editMatchPhases:"Editar grupos e chaves",correctMatchSport:"Corrigir modalidade dos jogos liberados"};
+  const permissionNames={manageScoreToken:"Gerenciar integração de placares externos",adjustBars:"Personalizar barras",externalScores:"Publicar placares externos",configureExternalMini:"Configurar mini placar e janela flutuante",externalNews:"Publicar notícias externas",muralPublish:"Publicar no mural",hidePublicGames:"Ocultar jogos do público",operateAllGames:"Operar tudo",rosters:"Equipes e jogadores",championships:"Campeonatos",matchesCreate:"Novas partidas",gamesView:"Acompanhar todos os jogos",historyCorrections:"Anular lances com justificativa",editMatchPhases:"Editar grupos e chaves",correctMatchSport:"Corrigir modalidade dos jogos liberados"};
   const accessAuditRows=(state.accessAudit||[]).slice().sort((a,b)=>(b.at?.toMillis?.()||0)-(a.at?.toMillis?.()||0));
   const accessAuditDate=value=>value?.toDate?.().toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})||"Aguardando confirmação do servidor";
   const accessAuditValue=(key,value)=>{
@@ -6001,7 +6075,7 @@ function permissionHistoryView() {
  return holder.querySelector("#accessAuditReport")?.outerHTML||empty("Nenhum histórico de permissões disponível.");
 }
 function personalPreferencesView() {
- return `<section class="card"><h2>Configurações pessoais</h2><p>Ajuste a leitura e seus atalhos neste navegador.</p><div class="toolbar"><button type="button" data-open-accessibility>Aparência e acessibilidade</button><button type="button" data-personal-settings>Meus atalhos e favoritos</button><button type="button" data-section="account">Dados da minha conta</button><button type="button" data-section="profiles">Trocar perfil / conta</button></div></section>`;
+ return `<section class="card"><h2>Configurações pessoais</h2><p>Ajuste a leitura e seus atalhos neste navegador.</p><div class="toolbar"><button type="button" data-open-accessibility>Aparência e acessibilidade</button><button type="button" data-personal-settings>Meus atalhos e favoritos</button><button type="button" data-section="account">Dados da minha conta</button><button type="button" data-section="profiles">Trocar perfil / conta</button>${canManageScoreToken()?'<button type="button" data-section="externalSports">Integração de placares externos</button>':""}</div></section>`;
 }
 function profilesView() {
  const trainingURL=new URL("./painel.html?demonstracao=1",location.href).href;

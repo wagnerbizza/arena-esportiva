@@ -26,6 +26,23 @@
         "panel": "dedicated",
         "clear": false
       }
+    },
+    {
+      "label": "Arena: renovar token dos placares",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/RENOVAR-TOKEN-PLACARES.ps1"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
     }
   ]
 }
