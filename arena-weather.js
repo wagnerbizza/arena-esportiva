@@ -271,7 +271,7 @@
  }
  function paint(data,at,stale){
   if(!usable(data))return false;
-  panel.dataset.weatherIcon=stale?'':weatherIcon(data.current);
+  panel.dataset.weatherIcon=weatherIcon(data.current);
   find('[data-weather-title]').textContent=place.name+' · '+number(data.current.temperature_2m)+' °C';
   find('[data-weather-summary]').textContent=label(data.current.weather_code)+' · '+(stale?'dados salvos':'previsão de 3 dias');
   const days=find('[data-weather-days]');days.replaceChildren();
