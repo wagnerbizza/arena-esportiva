@@ -2400,7 +2400,8 @@ function render() {
     ["overview", "Início"],
     ["audience", "Audiência"],
     ...(canManageMural()?[["mural","Mural de recados"]]:[]),
-    ...(canManageExternal()?[["externalSports","Publicação esportiva"]]:[]),
+    ...(role==="admin"?[["publicWeather","Previsão do tempo"],["publicLive","Jogos ao vivo"],["publicTeamsArea","Equipes"],["participantGallery","Galeria de participantes"]]:[]),
+    ...(canManageExternal()?[["externalSports","Acompanhe jogos e notícias"]]:[]),
     ["championships", "Campeonatos"],
     ["standings", "Classificação"],
     ["teams", "Equipes"],
@@ -2908,7 +2909,9 @@ function publicMatches(filter) {
       : empty("Nenhuma partida publicada para esta seleção.");
 }
 function view() {
+  if(["publicWeather","publicLive","publicTeamsArea"].includes(section))return role==="admin"?publicCommunicationView(section):empty("Área exclusiva da administração.");
   if(section==="externalSports")return externalSportsPanel(true);
+  if(section==="participantGallery")return role==="admin"?'<div data-gallery-admin-page></div>':empty("Galeria exclusiva da administra\u00e7\u00e3o.");
   if(section==="mural")return canManageMural()?muralManage():empty("Mural indisponível para este perfil.");
   if(section==="operation")return cabinView();
   if(section==="reportCenter")return reportCenter();
@@ -5938,7 +5941,7 @@ document.addEventListener("click",async event=>{
 
 // 21 — Organização da central. Permissões continuam validadas pelo Firebase.
 const workspaceDefinitions=[
- {id:"mural",title:"Comunicação",intro:"Comunicados e recados gerais",sections:["mural","externalSports"]},
+ {id:"mural",title:"Comunicação pública",intro:"Previsão, jogos, recados, equipes e fotos",sections:["publicWeather","publicLive","mural","externalSports","publicTeamsArea","participantGallery"]},
  {id:"games",title:"Jogos",intro:"Operação, agenda e resultados",sections:["overview","operation","matches","createMatch","standings","audience"]},
  {id:"records",title:"Cadastros",intro:"Equipes, jogadores, comissões técnicas e importação",sections:["teams","players","coachingStaff","imports"]},
  {id:"championships",title:"Campeonatos",intro:"Temporadas e inscrições",sections:["championships","registrationSheets"]},
@@ -5950,6 +5953,20 @@ const workspaceDefinitions=[
  {id:"maintenance",title:"Backups e suporte",intro:"Guias, testes e recuperação",sections:["systemCheck","documentation","testData","cleanup"]}
 ];
 function allowedWorkspaceSections(group){return group.sections.filter(id=>id==="mural"?canManageMural():id==="externalSports"?canManageExternal():role==="admin"||["overview","operation","matches","reportCenter","audience","documentation","qrCodes","profiles","preferences"].includes(id)||(canManageRosters()&&["teams","players","coachingStaff","imports"].includes(id))||(canManageChampionships()&&id==="championships")||(canPrepareRegistrationSheets()&&id==="registrationSheets")||(canCreateMatches()&&id==="createMatch"));}
+function publicCommunicationView(id) {
+ const publicLink = (area, label) => {
+  const url = new URL(publicPanelURL());
+  url.searchParams.set("area",area);
+  return `<a class="button" href="${esc(url.href)}" target="_blank" rel="noopener">${label} ↗</a>`;
+ };
+ if(id==="publicWeather")return `<section class="card"><h2>Barra de previsão do tempo</h2>
+  <p>A previsão aparece no topo do painel público. Abra os ajustes de aparência e animação da barra.</p>
+  <div class="toolbar"><button type="button" data-game-bar-settings="weather">Configurar previsão</button>${publicLink("active","Abrir painel público")}</div></section>`;
+ if(id==="publicLive")return `<section class="card"><h2>Jogos ao vivo</h2><p>Confira a situação das partidas e abra a cabine para atualizar os jogos.</p>
+  <div class="toolbar"><button type="button" data-section="operation">Abrir cabine de operação</button>${publicLink("live","Ver jogos ao vivo no painel público")}</div></section>${liveStatusPanel("admin")}`;
+ return `<section class="card"><h2>Equipes no painel público</h2><p>Abra o cadastro para gerenciar as equipes ou confira como elas aparecem para o público.</p>
+  <div class="toolbar"><button type="button" data-section="teams">Gerenciar equipes</button>${publicLink("teams","Ver equipes no painel público")}</div></section>`;
+}
 function publicPanelURL(edition="") {
  const url=new URL("./index.html",location.href);
  if(trainingMode)url.searchParams.set("demonstracao","1");
@@ -6159,7 +6176,8 @@ document.addEventListener("click",e=>{
 });
 
 // 22 — Painel público: estatísticas dos jogos publicados e diversão apenas local.
-let publicArea="active",sportChallengeIndex=0,sportChallengeAnswer="",quizHits=0,quizAttempts=0;
+const requestedPublicArea = new URLSearchParams(location.search).get("area");
+let publicArea=!admin&&["active","live","teams","gallery"].includes(requestedPublicArea)?requestedPublicArea:"active",sportChallengeIndex=0,sportChallengeAnswer="",quizHits=0,quizAttempts=0;
 let quizTopic="Todos";
 const sportChallenges=[
  {question:"O placar estava 2 × 1 e a equipe visitante marcou. Como fica?",answers:["3 × 1","2 × 2","2 × 1"],correct:1,explanation:"O gol visitante acrescenta um ao segundo número: 2 × 2."},
@@ -6441,10 +6459,13 @@ const galleryValidPhoto = photo => typeof photo === "string" && photo.length <= 
  /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo);
 
 function refreshArenaGallery() {
- const editing = admin && role === "admin" && Boolean(app.querySelector("[data-mural-manage]"));
- const anchor = editing ? app.querySelector("[data-mural-manage]") : !admin && app.querySelector("[data-mural-public]");
+ // arena-comunicacao-publica-v1
+ const editing = admin && role === "admin" && section === "participantGallery";
+ const anchor = editing ? app.querySelector("[data-gallery-admin-page]") : !admin && app.querySelector("[data-gallery-public-page]");
  if (anchor && galleryMount && galleryCloud === cloud && galleryIsEditing === editing) {
-  if (galleryMount.previousElementSibling !== anchor) anchor.after(galleryMount);
+  if (galleryMount.parentElement !== anchor) anchor.append(galleryMount);
+  const message = anchor.querySelector("[data-gallery-message]");
+  if (message) message.hidden = !galleryMount.hidden;
   return;
  }
  galleryStop?.();
@@ -6458,7 +6479,7 @@ function refreshArenaGallery() {
  current.className = "card";
  current.hidden = true;
  current.setAttribute("aria-labelledby", "arenaGalleryTitle");
- anchor.after(current);
+ anchor.append(current);
  galleryMount = current;
  galleryIsEditing = editing;
  const {F,database} = cloud;
@@ -6581,6 +6602,8 @@ function refreshArenaGallery() {
   clearInterval(galleryTimer);
   photos = data?.enabled && Array.isArray(data.photos) ? data.photos.filter(galleryValidPhoto).slice(0,Math.min(8,data.limit)) : [];
   current.hidden = !photos.length;
+  const message = current.parentElement?.querySelector("[data-gallery-message]");
+  if (message) message.hidden = Boolean(photos.length);
   if (!photos.length) return;
   settings = data;
   index = 0;
@@ -6599,6 +6622,8 @@ function refreshArenaGallery() {
   },data.seconds*1000);
  }, () => {
   current.hidden = true;
+  const message = current.parentElement?.querySelector("[data-gallery-message]");
+  if (message) message.hidden = false;
   clearInterval(galleryTimer);
   galleryRetry = setTimeout(watch,30000);
   });
@@ -6741,7 +6766,7 @@ document.addEventListener("click",e=>{
 setInterval(()=>{if(!admin&&muralRows.some(row=>muralDate(row)&&muralDate(row)<=new Date()))updateMural();},60000);
 
 function publicHub(){
- const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"]];
+ const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"],...(!C.demo?[["gallery","Fotos"]]:[])];
  return `${publicStatistics()}${publicSportSummary()}<nav class="public-navigation" aria-label="Conteúdo do painel público">${tabs.map(([id,label])=>`<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`).join("")}</nav><div id="publicHubContent">${publicHubContent()}</div>`;
 }
 const fanFavoriteKey = "arena-torcida-favorita-v1";
@@ -6925,6 +6950,7 @@ function publicTeamsPanel() {
  }).join("") || empty("Nenhuma equipe nesta seleção.")}</div></section>`;
 }
 function publicHubContent(){
+ if(publicArea==="gallery")return '<div data-gallery-public-page><section class="card" data-gallery-message><h2>Galeria de participantes</h2><p class="muted">Nenhuma foto dispon&iacute;vel no momento.</p></section></div>';
  if(publicArea==="news")return publicNews();
  if(publicArea==="teams")return publicTeamsPanel();
  if(publicArea==="fun")return fanZone();
@@ -7642,8 +7668,12 @@ document.addEventListener("click",e=>{
 let navigationQuery="";
 const expandedNavigation=new Set();
 const navigationDescriptions={
+ publicWeather:{label:"Previsão do tempo",description:"Configure a barra de previsão.",keywords:"clima tempo"},
+ publicLive:{label:"Jogos ao vivo",description:"Confira a situação pública dos jogos.",keywords:"partidas ao vivo placar"},
+ publicTeamsArea:{label:"Equipes",description:"Consulte a exibição pública das equipes.",keywords:"equipes times público"},
+ participantGallery:{label:"Galeria de participantes",description:"Adicione fotos e configure a galeria p\u00fablica.",keywords:"comunicacao galeria fotos imagens participantes"},
  mural:{label:"Mural de recados",description:"Publique recados da comunidade escolar.",keywords:"comunicação mural recados avisos rodízio"},
- externalSports:{label:"Publicação esportiva",description:"Gerencie placares e notícias de competições externas.",keywords:"comunicação notícias placares externos"},
+ externalSports:{label:"Acompanhe jogos e notícias",description:"Gerencie placares e notícias de competições externas.",keywords:"comunicação notícias placares externos"},
  reportCenter:{label:"Central de Relatórios",description:"Veja jogos, equipes e cartões recentes.",keywords:"placar resumo jogos equipes cartões relatório pdf"},
  operation:{label:"Cabine de Operação",description:"Escolha um jogo autorizado e use os atalhos de placar e tempo.",keywords:"operacao cabine ao vivo pontos goles cronometro"},
  qrCodes:{label:"QR codes e links",description:"Copiar links e baixar QR codes públicos do Arena e dos campeonatos.",keywords:"qr qrcode qr code compartilhar link publico logo svg"},
