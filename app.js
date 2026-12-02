@@ -600,6 +600,11 @@ function registrationLogoPreview(urls, group) {
   return urls.map((url,index) => `<div class="registration-logo-item"><img src="${esc(url)}" alt="${group === "school" ? "Logo da escola" : registrationLogoGroups[Number(group)]}">
     <button type="button" data-registration-logo-remove="${group}" data-logo-index="${index}">Remover imagem</button></div>`).join("");
 }
+function schoolLogoForDocumentBranding() {
+  const form=$("#registration-style");
+  if (!form) return registrationStyleWithCurrentLogos().schoolLogo || "";
+  return form.elements.schoolLogoURL.value.trim() || form.elements.schoolLogo.value;
+}
 const partnerSurfaces = {imageAuthorization:"Termo de uso de imagem",registration:"Ficha de inscrição",credentials:"Credenciais",certificates:"Certificados",matchSheets:"Súmulas (impressão e PDF)",reports:"Relatórios esportivos",auditReports:"Relatório geral de alterações",publicPanel:"Painel público"};
 function safePartnerLogo(url) {
   return typeof url === "string" && ((url.length <= 1500 && /^https:\/\/[^\s]+$/i.test(url)) ||
@@ -650,9 +655,11 @@ document.addEventListener("submit",async event=>{
     if(registrationImageBusy)throw Error("Aguarde as imagens e salve as preferências da ficha antes de publicar.");
     const groups=registrationLogoGroups.map((_,i)=>registrationStyleWithCurrentLogos().logos?.[i] ?? state.partners?.groups?.[String(i)] ?? []);
     if(groups.some(g=>!Array.isArray(g)||g.length>6||g.some(url=>!safePartnerLogo(url))))throw Error("Confira os logos salvos na ficha: até seis imagens PNG, JPG, WebP ou HTTPS por grupo.");
+    const schoolLogo=schoolLogoForDocumentBranding();
+    if(schoolLogo&&!safePartnerLogo(schoolLogo))throw Error("Confira o arquivo ou a URL HTTPS do logo da escola.");
     const surfaces=new FormData(event.target).getAll("surface").filter(id=>Object.hasOwn(partnerSurfaces,id));
     button.disabled=true;
-    const partners={groups:Object.fromEntries(groups.map((g,i)=>[String(i),g])),surfaces,...(window.ArenaDocuments?{schoolLogo:registrationStyleWithCurrentLogos().schoolLogo??state.partners?.schoolLogo??"",layouts:window.ArenaDocuments.fromForm(event.target)}:{})};
+    const partners={groups:Object.fromEntries(groups.map((g,i)=>[String(i),g])),surfaces,...(window.ArenaDocuments?{schoolLogo,layouts:window.ArenaDocuments.fromForm(event.target)}:{})};
     if(C.demo){state.partners=partners;localStorage.setItem(key,JSON.stringify(state));render();}
     else await cloud.savePartners(partners);
     toast(C.demo?"Prévia salva apenas na demonstração.":"Logos e locais de exibição publicados.");
@@ -669,7 +676,7 @@ document.addEventListener("click",async event=>{
   if(!button||role!=="admin"||!window.ArenaDocuments)return;
   const form=button.closest("form"), surface=button.dataset.brandPreview;
   const groups=Object.fromEntries(registrationLogoGroups.map((_,i)=>[String(i),registrationStyleWithCurrentLogos().logos?.[i]??state.partners?.groups?.[String(i)]??[]]));
-  const branding={groups,surfaces:new FormData(form).getAll("surface"),schoolLogo:registrationStyleWithCurrentLogos().schoolLogo??state.partners?.schoolLogo??"",layouts:window.ArenaDocuments.fromForm(form)};
+  const branding={groups,surfaces:new FormData(form).getAll("surface"),schoolLogo:surface==="imageAuthorization"?schoolLogoForDocumentBranding():registrationStyleWithCurrentLogos().schoolLogo??state.partners?.schoolLogo??"",layouts:window.ArenaDocuments.fromForm(form)};
   const out=$("#document-brand-preview");
   const heading=document.createElement("h3");
   heading.textContent="Prévia • "+partnerSurfaces[surface];
@@ -687,7 +694,11 @@ document.addEventListener("click",async event=>{
   const championship=state.championships[0] || {name:"Campeonato de exemplo",season:"2026",sport:"Futebol",category:"Livre"};
   try {
     if(surface==="imageAuthorization"){
-      preview.srcdoc=imageAuthorizationHTML(branding,true);
+      preview.srcdoc=imageAuthorizationHTML({...branding,surfaces:[...new Set([...branding.surfaces,surface])]},true);
+      const notes=[];
+      if(!branding.surfaces.includes(surface))notes.push("Marque Aplicar identidade personalizada neste material para usar este layout no termo emitido.");
+      if(!safePartnerLogo(branding.schoolLogo))notes.push("Adicione o logo da escola em Identidade da ficha para vê-lo no termo.");
+      if(notes.length)message.textContent+=" "+notes.join(" ");
     }else if(surface==="registration"){
       preview.srcdoc=registrationSheetHTML(championship,20,branding,true);
     }else if(surface==="credentials"){
@@ -868,7 +879,7 @@ function imageAuthorizationHTML(branding=state.partners,preview=false) {
  body{font:15px/1.5 system-ui,sans-serif;max-width:740px;margin:30px auto;padding:0 18px}
  label{display:block;margin-block:10px}input:not([type=radio]){width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #333;font:inherit}
  button{margin-top:16px}@media print{button{display:none}body{margin:0}}
- ${window.ArenaDocuments?.css||""} .arena-term-logo{display:block;max-height:65px;max-width:185px;object-fit:contain;margin-bottom:12px}</style>${brand("background")}${brand("header")}<h1>Termo de autorização de uso de imagem</h1>${brand("beside")}
+ ${window.ArenaDocuments?.css||""} .arena-term-logo{display:block;max-height:65px;max-width:185px;object-fit:contain;margin-bottom:12px}</style>${brand("background")}${brand("header")}<h1>Termo de autorização de uso de imagem</h1>
  <p><strong>Evento:</strong> <input aria-label="Evento ou campeonato"></p>
  <label>Escola ou organização responsável <input></label>
  <label>Nome do participante <input></label>
