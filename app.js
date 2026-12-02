@@ -1575,6 +1575,32 @@ function showGameBarSettings(key="games") {
       dialog.close();
     }catch(error){toast(error.message,true);}
   }
+  if (key==="audience-monitor") {
+    const figure=document.createElement("figure");
+    figure.innerHTML='<figcaption>Prévia do ícone</figcaption><span aria-hidden="true">'+passwordEye(false)+'</span>';
+    form.querySelector('[type="submit"]').closest(".toolbar").before(figure);
+    const icon=figure.querySelector("svg");
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+    let animation;
+    const refreshPreview=()=>{
+      animation?.cancel();
+      if (!icon) return;
+      const size=Math.min(56,Math.max(16,form.elements.eyeSize.valueAsNumber||24));
+      const seconds=Math.min(20,Math.max(1,form.elements.eyeSeconds.valueAsNumber||5));
+      icon.style.width=size+"px";
+      icon.style.height=size+"px";
+      if (form.elements.eyeMotion.checked&&!reduced.matches) {
+        animation=icon.animate?.([{transform:"scaleY(1)",offset:0},{transform:"scaleY(.12)",offset:.08},{transform:"scaleY(1)",offset:.16},{transform:"scaleY(1)",offset:1}],{duration:seconds*1000,iterations:Infinity});
+      }
+    };
+    form.addEventListener("input",refreshPreview);
+    reduced.addEventListener("change",refreshPreview);
+    dialog.addEventListener("close",()=>{
+      animation?.cancel();
+      reduced.removeEventListener("change",refreshPreview);
+    },{once:true});
+    refreshPreview();
+  }
   async function saveAudienceAppearance(values){
     const button=form.querySelector('[type="submit"]');
     button.disabled=true;
@@ -2391,14 +2417,16 @@ function render() {
     return;
   }
   // Uma sessão rebaixada ou trocada não mantém uma aba administrativa aberta.
-  if (role !== "admin" && !["overview", "matches", "operation", "reportCenter", "audience", "account", "documentation", "qrCodes", "profiles", "preferences", ...(canManageRosters()?["teams","players","coachingStaff","imports"]:[]), ...(canManageChampionships()?["championships"]:[]), ...(canPrepareRegistrationSheets()?["registrationSheets"]:[]), ...(canCreateMatches()?["createMatch"]:[]), ...(canManageMural()?["mural"]:[]),...(canManageExternal()?["externalSports"]:[])].includes(section)) {
+  if (role !== "admin" && !["overview", "matches", "operation", "reportCenter", "audience", "account", "documentation", "qrCodes", "profiles", "preferences", ...(canManageRosters()?["teams","players","coachingStaff","imports"]:[]), ...(canManageChampionships()?["championships"]:[]), ...(canPrepareRegistrationSheets()?["registrationSheets"]:[]), ...(canCreateMatches()?["createMatch"]:[]), ...(canManageMural()?["mural"]:[]),...(canManageExternal()?["externalSports"]:[]),...(canAdjustBars()?["audienceAppearance"]:[])].includes(section)) {
     section = "overview";
     selected = "";
   }
   if (selected && !state.matches.some((m) => m.id === selected)) selected = "";
   const sections = [
     ["overview", "Início"],
-    ["audience", "Audiência"],
+    ["audience", "Acompanhamento"],
+    ["audienceAppearance","Aparência do contador"],
+    ["audienceFavorites","Favoritas da torcida"],
     ...(canManageMural()?[["mural","Mural de recados"]]:[]),
     ...(role==="admin"?[["publicWeather","Previsão do tempo"],["publicLive","Jogos ao vivo"],["publicTeamsArea","Equipes"],["participantGallery","Galeria de participantes"]]:[]),
     ...(canManageExternal()?[["externalSports","Acompanhe jogos e notícias"]]:[]),
@@ -2933,6 +2961,12 @@ function view() {
   if (section === "account") return accountView();
   if (section === "championships" && canManageChampionships()) return championshipsView();
   if (section === "users" && role === "admin") return usersView();
+  // arena-menu-audiencia-v1
+  if (section === "audienceAppearance") return C.demo || !canAdjustBars()
+    ? empty("Aparência indisponível para este perfil.")
+    : '<section class="card"><h2>Aparência do contador</h2><p>Ajuste o tamanho do ícone, a animação e o intervalo entre piscadas.</p><div class="toolbar"><button type="button" class="primary" data-game-bar-settings="audience-monitor">Configurar contador</button></div></section>';
+  if (section === "audienceFavorites") return role === "admin" && !C.demo
+    ? fanFavoritePanel() : empty("Consulta exclusiva da administração.");
   if (section === "audience")return C.demo ? empty("A audiência está disponível no painel conectado.") : audienceView();
   if (section === "overview")return overviewMatchView() + fanFavoritePanel();
   if (section === "coachingStaff" && canManageRosters()) return coachingStaffView();
@@ -5942,7 +5976,8 @@ document.addEventListener("click",async event=>{
 // 21 — Organização da central. Permissões continuam validadas pelo Firebase.
 const workspaceDefinitions=[
  {id:"mural",title:"Comunicação pública",intro:"Previsão, jogos, recados, equipes e fotos",sections:["publicWeather","publicLive","mural","externalSports","publicTeamsArea","participantGallery"]},
- {id:"games",title:"Jogos",intro:"Operação, agenda e resultados",sections:["overview","operation","matches","createMatch","standings","audience"]},
+ {id:"audience",title:"Audiência",intro:"Visitas ao painel público, contador e favoritas da torcida",sections:["audience","audienceAppearance","audienceFavorites"]},
+ {id:"games",title:"Jogos",intro:"Operação, agenda e resultados",sections:["overview","operation","matches","createMatch","standings"]},
  {id:"records",title:"Cadastros",intro:"Equipes, jogadores, comissões técnicas e importação",sections:["teams","players","coachingStaff","imports"]},
  {id:"championships",title:"Campeonatos",intro:"Temporadas e inscrições",sections:["championships","registrationSheets"]},
  {id:"reports",title:"Relatórios",intro:"Súmulas, resultados e auditoria",sections:["reportCenter","matchSheets","reports","auditReports","accessHistory"]},
@@ -5952,7 +5987,7 @@ const workspaceDefinitions=[
  {id:"administration",title:"Acessos",intro:"Permissões e operadores",sections:["users","monitor"]},
  {id:"maintenance",title:"Backups e suporte",intro:"Guias, testes e recuperação",sections:["systemCheck","documentation","testData","cleanup"]}
 ];
-function allowedWorkspaceSections(group){return group.sections.filter(id=>id==="mural"?canManageMural():id==="externalSports"?canManageExternal():role==="admin"||["overview","operation","matches","reportCenter","audience","documentation","qrCodes","profiles","preferences"].includes(id)||(canManageRosters()&&["teams","players","coachingStaff","imports"].includes(id))||(canManageChampionships()&&id==="championships")||(canPrepareRegistrationSheets()&&id==="registrationSheets")||(canCreateMatches()&&id==="createMatch"));}
+function allowedWorkspaceSections(group){return group.sections.filter(id=>id==="audienceAppearance"?canAdjustBars():id==="mural"?canManageMural():id==="externalSports"?canManageExternal():role==="admin"||["overview","operation","matches","reportCenter","audience","documentation","qrCodes","profiles","preferences"].includes(id)||(canManageRosters()&&["teams","players","coachingStaff","imports"].includes(id))||(canManageChampionships()&&id==="championships")||(canPrepareRegistrationSheets()&&id==="registrationSheets")||(canCreateMatches()&&id==="createMatch"));}
 function publicCommunicationView(id) {
  const publicLink = (area, label) => {
   const url = new URL(publicPanelURL());
@@ -7681,7 +7716,9 @@ const navigationDescriptions={
  preferences:{label:"Configurações pessoais",description:"Aparência, leitura e atalhos deste navegador.",keywords:"preferencias configuracoes tema leitura atalhos favoritos"},
  registrationSheets:{label:"Fichas de inscrição",description:"Baixar ou imprimir fichas dos campeonatos autorizados.",keywords:"ficha inscricao campeonato participantes documentos imprimir"},
  accessHistory:{label:"Histórico de permissões",description:"Consultar registros de autorização e alterações de acesso dos operadores.",keywords:"relatorio auditoria permissoes acesso registro operadores historico"},
- audience:{label:"Audiência",description:"Acompanhar visitas ao painel público.",keywords:"visitantes público estatísticas assistindo agora"},
+ audienceAppearance:{label:"Aparência do contador",description:"Personalize o indicador de audiência.",keywords:"olho piscar animação contador"},
+ audienceFavorites:{label:"Favoritas da torcida",description:"Veja as equipes escolhidas pelo público.",keywords:"favoritas torcida votos"},
+ audience:{label:"Acompanhamento",description:"Acompanhar visitas ao painel público.",keywords:"visitantes público estatísticas assistindo agora"},
  overview:{label:"Início",description:"Veja os jogos de hoje e os resultados.",keywords:"inicio home encerradas finalizadas atuais próximas"},
  matches:{label:"Acompanhar jogos",description:"Consultar jogos próximos, ao vivo e encerrados; operar somente os atribuídos.",keywords:"gol gols ponto pontos iniciar tempo relogio pausa intervalo etapa cartao cartões faltas substituicoes var estorno anular arbitragem juiz local futebol basquete volei"},
  createMatch:{label:"Cadastrar partida",description:"Programar uma nova partida (se autorizado).",keywords:"criar cadastrar programar nova jogo partida"},
