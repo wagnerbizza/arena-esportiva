@@ -600,7 +600,7 @@ function registrationLogoPreview(urls, group) {
   return urls.map((url,index) => `<div class="registration-logo-item"><img src="${esc(url)}" alt="${group === "school" ? "Logo da escola" : registrationLogoGroups[Number(group)]}">
     <button type="button" data-registration-logo-remove="${group}" data-logo-index="${index}">Remover imagem</button></div>`).join("");
 }
-const partnerSurfaces = {registration:"Ficha de inscrição",credentials:"Credenciais",certificates:"Certificados",matchSheets:"Súmulas (impressão e PDF)",reports:"Relatórios esportivos",auditReports:"Relatório geral de alterações",publicPanel:"Painel público"};
+const partnerSurfaces = {imageAuthorization:"Termo de uso de imagem",registration:"Ficha de inscrição",credentials:"Credenciais",certificates:"Certificados",matchSheets:"Súmulas (impressão e PDF)",reports:"Relatórios esportivos",auditReports:"Relatório geral de alterações",publicPanel:"Painel público"};
 function safePartnerLogo(url) {
   return typeof url === "string" && ((url.length <= 1500 && /^https:\/\/[^\s]+$/i.test(url)) ||
     (url.length <= 40000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url)));
@@ -686,7 +686,9 @@ document.addEventListener("click",async event=>{
   out.scrollIntoView({block:"start"});
   const championship=state.championships[0] || {name:"Campeonato de exemplo",season:"2026",sport:"Futebol",category:"Livre"};
   try {
-    if(surface==="registration"){
+    if(surface==="imageAuthorization"){
+      preview.srcdoc=imageAuthorizationHTML(branding,true);
+    }else if(surface==="registration"){
       preview.srcdoc=registrationSheetHTML(championship,20,branding,true);
     }else if(surface==="credentials"){
       preview.srcdoc=credentialHTML({name:"Nome de exemplo",function:"Organização",organization:"Organização do evento",validUntil:"",status:"ativa",id:"EXEMPLO"},championship,branding,true);
@@ -856,18 +858,18 @@ document.addEventListener("submit", event => {
 });
 
 // arena-autorizacao-imagem-v1
-function printImageAuthorization(championship) {
- const sheet = window.open("","_blank");
- if (!sheet) throw Error("Permita a abertura do termo em uma nova aba.");
- sheet.opener = null;
- sheet.document.open();
- sheet.document.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+function imageAuthorizationHTML(branding=state.partners,preview=false) {
+ const logo=state.settings.logo||"";
+ const brand=position=>window.ArenaDocuments?.active(branding,"imageAuthorization")
+  ? window.ArenaDocuments.render(branding,"imageAuthorization",position,logo,registrationStyleWithCurrentLogos().schoolLogo||"")
+  : position==="header"&&safePartnerLogo(logo)?`<img class="arena-term-logo" alt="Logo da Arena" src="${esc(logo)}">`:"";
+ return `<!doctype html><html lang="pt-BR"><meta charset="utf-8">
  <title>Autorização de uso de imagem</title><style>
  body{font:15px/1.5 system-ui,sans-serif;max-width:740px;margin:30px auto;padding:0 18px}
  label{display:block;margin-block:10px}input:not([type=radio]){width:100%;box-sizing:border-box;border:0;border-bottom:1px solid #333;font:inherit}
  button{margin-top:16px}@media print{button{display:none}body{margin:0}}
- </style><h1>Termo de autorização de uso de imagem</h1>
- <p><strong>Evento:</strong> ${esc(championshipTitle(championship))}</p>
+ ${window.ArenaDocuments?.css||""} .arena-term-logo{display:block;max-height:65px;max-width:185px;object-fit:contain;margin-bottom:12px}</style>${brand("background")}${brand("header")}<h1>Termo de autorização de uso de imagem</h1>${brand("beside")}
+ <p><strong>Evento:</strong> <input aria-label="Evento ou campeonato"></p>
  <label>Escola ou organização responsável <input></label>
  <label>Nome do participante <input></label>
  <label>Nome do responsável legal, quando aplicável <input></label>
@@ -881,9 +883,19 @@ function printImageAuthorization(championship) {
  <label>Contato para dúvidas, retirada de fotos ou revogação <input></label>
  <label>Local e data <input></label>
  <p>Assinatura do participante adulto ou do responsável legal: ___________________________</p>
- <button type="button" id="print-image-authorization">Imprimir ou salvar PDF</button></html>`);
+ ${brand("footer")}${preview?"":'<button type="button" id="print-image-authorization">Imprimir ou salvar PDF</button>'}</html>`;
+}
+function printImageAuthorization() {
+ const sheet = window.open("","_blank");
+ if (!sheet) throw Error("Permita a abertura do termo em uma nova aba.");
+ sheet.opener = null;
+ sheet.document.open();
+ sheet.document.write(imageAuthorizationHTML());
  sheet.document.close();
- sheet.document.getElementById("print-image-authorization").onclick = () => sheet.print();
+ sheet.document.getElementById("print-image-authorization").onclick=async()=>{
+  await Promise.all([...sheet.document.images].map(img=>img.decode().catch(()=>{})));
+  sheet.print();
+ };
 }
 
 async function editImageAuthorization(id) {
@@ -947,10 +959,7 @@ async function editImageAuthorization(id) {
 document.addEventListener("click", event => {
  const term = event.target.closest("[data-image-term]");
  if (term && canPrepareRegistrationSheets()) {
-  const championship = state.championships.find(item => item.id === term.dataset.imageTerm && !item.testData);
-  if (championship) {
-   try { printImageAuthorization(championship); } catch (error) { toast(error.message,true); }
-  }
+  try { printImageAuthorization(); } catch (error) { toast(error.message,true); }
  }
  const record = event.target.closest("[data-image-record]");
  if (record) void editImageAuthorization(record.dataset.imageRecord);
@@ -2517,7 +2526,7 @@ function render() {
     return;
   }
   // Uma sessão rebaixada ou trocada não mantém uma aba administrativa aberta.
-  if (role !== "admin" && !["overview", "matches", "operation", "reportCenter", "audience", "account", "documentation", "qrCodes", "profiles", "preferences", ...(canManageRosters()?["teams","players","coachingStaff","imports"]:[]), ...(canManageChampionships()?["championships"]:[]), ...(canPrepareRegistrationSheets()?["registrationSheets"]:[]), ...(canCreateMatches()?["createMatch"]:[]), ...(canManageMural()?["mural"]:[]),...(canManageExternal()?["externalSports"]:[]),...(canAdjustBars()?["audienceAppearance"]:[])].includes(section)) {
+  if (role !== "admin" && !["overview", "matches", "operation", "reportCenter", "audience", "account", "documentation", "qrCodes", "profiles", "preferences", ...(canManageRosters()?["teams","players","coachingStaff","imports"]:[]), ...(canManageChampionships()?["championships"]:[]), ...(canPrepareRegistrationSheets()?["registrationSheets","imageAuthorization"]:[]), ...(canCreateMatches()?["createMatch"]:[]), ...(canManageMural()?["mural"]:[]),...(canManageExternal()?["externalSports"]:[]),...(canAdjustBars()?["audienceAppearance"]:[])].includes(section)) {
     section = "overview";
     selected = "";
   }
@@ -2552,6 +2561,7 @@ function render() {
     ["profiles", "Trocar perfil / conta"],
     ["preferences", "Configurações pessoais"],
     ["registrationSheets", "Fichas de inscrição"],
+    ["imageAuthorization","Termo de uso de imagem"],
     ["accessHistory", "Histórico de permissões"],
     ["users", "Permissões"],
     ["account", "Minha conta"],
@@ -3048,6 +3058,7 @@ function view() {
   if(section==="profiles")return profilesView();
   if(section==="preferences")return personalPreferencesView();
   if(section==="registrationSheets"&&canPrepareRegistrationSheets())return registrationSheetsView();
+  if(section==="imageAuthorization"&&canPrepareRegistrationSheets())return `<section class="card"><h2>Termo de autorização de uso de imagem</h2><p>Preencha o evento no termo e imprima ou salve em PDF.</p><div class="toolbar"><button type="button" class="primary" data-image-term>Preparar termo</button>${role==="admin"?'<button type="button" data-section="settings">Logotipos e marcas d’água</button>':""}</div></section>`;
   if(section==="accessHistory"&&role==="admin")return permissionHistoryView();
   if(section==="testData" && role==="admin")return testDataPanel();
   if(section==="credentials" && role==="admin")return credentialsPanel();
@@ -6079,7 +6090,7 @@ const workspaceDefinitions=[
  {id:"audience",title:"Audiência",intro:"Visitas ao painel público, contador e favoritas da torcida",sections:["audience","audienceAppearance","audienceFavorites"]},
  {id:"games",title:"Jogos",intro:"Operação, agenda e resultados",sections:["overview","operation","matches","createMatch","standings"]},
  {id:"records",title:"Cadastros",intro:"Equipes, jogadores, comissões técnicas e importação",sections:["teams","players","coachingStaff","imports"]},
- {id:"championships",title:"Campeonatos",intro:"Temporadas e inscrições",sections:["championships","registrationSheets"]},
+ {id:"championships",title:"Campeonatos",intro:"Temporadas e inscrições",sections:["championships","registrationSheets","imageAuthorization"]},
  {id:"reports",title:"Relatórios",intro:"Súmulas, resultados e auditoria",sections:["reportCenter","matchSheets","reports","auditReports","accessHistory"]},
  {id:"documents",title:"Certificados",intro:"Certificados",sections:["certificates"]},
  {id:"sharing",title:"QR codes e links",intro:"Compartilhar o painel e os eventos",sections:["qrCodes"]},
@@ -6087,7 +6098,7 @@ const workspaceDefinitions=[
  {id:"administration",title:"Acessos",intro:"Permissões e operadores",sections:["users","monitor"]},
  {id:"maintenance",title:"Backups e suporte",intro:"Guias, testes e recuperação",sections:["systemCheck","documentation","testData","cleanup"]}
 ];
-function allowedWorkspaceSections(group){return group.sections.filter(id=>id==="audienceAppearance"?canAdjustBars():id==="mural"?canManageMural():id==="externalSports"?canManageExternal():role==="admin"||["overview","operation","matches","reportCenter","audience","documentation","qrCodes","profiles","preferences"].includes(id)||(canManageRosters()&&["teams","players","coachingStaff","imports"].includes(id))||(canManageChampionships()&&id==="championships")||(canPrepareRegistrationSheets()&&id==="registrationSheets")||(canCreateMatches()&&id==="createMatch"));}
+function allowedWorkspaceSections(group){return group.sections.filter(id=>id==="audienceAppearance"?canAdjustBars():id==="mural"?canManageMural():id==="externalSports"?canManageExternal():role==="admin"||["overview","operation","matches","reportCenter","audience","documentation","qrCodes","profiles","preferences"].includes(id)||(canManageRosters()&&["teams","players","coachingStaff","imports"].includes(id))||(canManageChampionships()&&id==="championships")||(canPrepareRegistrationSheets()&&["registrationSheets","imageAuthorization"].includes(id))||(canCreateMatches()&&id==="createMatch"));}
 function publicCommunicationView(id) {
  const publicLink = (area, label) => {
   const url = new URL(publicPanelURL());
@@ -6146,7 +6157,7 @@ async function renderQRPreviews() {
 }
 function registrationSheetsView() {
  const rows=(state.championships||[]).filter(c=>!c.testData).slice().sort(alphabetical);
- return `<section class="card"><h2>Fichas de inscrição</h2><p>Escolha o campeonato para preparar sua ficha, imprimir ou salvar em PDF.</p>${role==="admin"?'<button type="button" data-section="settings">Configurar identidade da ficha</button>':""}</section><div class="grid">${rows.map(c=>`<article class="card"><h3>${esc(championshipTitle(c))}</h3><p>${esc(c.sport)} • ${esc(c.category||"Sem categoria")}</p><button type="button" class="primary" data-registration-sheet="${esc(c.id)}">Preparar ficha de inscrição</button><button type="button" data-image-term="${esc(c.id)}">Termo de uso de imagem</button><button type="button" data-championship-games="${esc(c.id)}">Ver partidas</button>${recordTrashButton("championships", c.id)}</article>`).join("")||empty(role==="admin" ? "Nenhum campeonato cadastrado. Cadastre um campeonato para preparar a ficha." : "Nenhum campeonato carregado para esta conta. O administrador deve autorizar a operação do campeonato em Usuários e permissões. Campeonatos reservados como teste não aparecem aqui.")}</div>`;
+ return `<section class="card"><h2>Fichas de inscrição</h2><p>Escolha o campeonato para preparar sua ficha, imprimir ou salvar em PDF.</p>${role==="admin"?'<button type="button" data-section="settings">Configurar identidade da ficha</button>':""}</section><div class="grid">${rows.map(c=>`<article class="card"><h3>${esc(championshipTitle(c))}</h3><p>${esc(c.sport)} • ${esc(c.category||"Sem categoria")}</p><button type="button" class="primary" data-registration-sheet="${esc(c.id)}">Preparar ficha de inscrição</button><button type="button" data-championship-games="${esc(c.id)}">Ver partidas</button>${recordTrashButton("championships", c.id)}</article>`).join("")||empty(role==="admin" ? "Nenhum campeonato cadastrado. Cadastre um campeonato para preparar a ficha." : "Nenhum campeonato carregado para esta conta. O administrador deve autorizar a operação do campeonato em Usuários e permissões. Campeonatos reservados como teste não aparecem aqui.")}</div>`;
 }
 function permissionHistoryView() {
  const holder=document.createElement("div");holder.innerHTML=usersView();
