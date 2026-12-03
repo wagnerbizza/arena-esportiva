@@ -2452,7 +2452,7 @@ function matchCard(m, button = false, standby = false) {
   };
   const result = isFinished ? (sc[0] === sc[1] ? "Resultado final: empate" :
     "Vencedor: " + (sc[0] > sc[1] ? a.name : b.name)) : "";
-  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
+  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${!admin&&!standby&&visibleArenaPublicMatch(m)?`<div class="toolbar">${publicArea==="match"?"":`<a class="button" href="${esc(arenaPublicLink("",publicEdition,m.id))}">Ver ficha da partida</a>`}${publicFollowButton("match",m.id)}</div>`:""}${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
 }
 
 function liveStatusPanel(context) {
@@ -6333,8 +6333,75 @@ document.addEventListener("click",e=>{
 });
 
 // 22 — Painel público: estatísticas dos jogos publicados e diversão apenas local.
+const publicMatchId = !admin ? new URLSearchParams(location.search).get("partida") : "";
+const publicFollowKey = "arena-acompanhar-v1";
+let followedPublic = new Set();
+try {
+ const saved = JSON.parse(localStorage.getItem(publicFollowKey));
+ if (Array.isArray(saved)) followedPublic = new Set(saved.filter(entry=>typeof entry==="string"));
+} catch {}
+function arenaPublicLink(area,edition=publicEdition,matchId="") {
+ const url = new URL(publicPanelURL(edition));
+ if(area)url.searchParams.set("area",area);
+ if(matchId)url.searchParams.set("partida",matchId);
+ return url.href;
+}
+function publicFollowButton(kind,id) {
+ const token=kind+":"+id, saved=followedPublic.has(token);
+ return `<button type="button" data-public-follow="${esc(token)}" aria-pressed="${saved}">${saved?"Acompanhando":kind==="team"?"Acompanhar equipe":"Acompanhar partida"}</button>`;
+}
+function visibleArenaPublicMatch(m){return !m.testData&&!m.publicHidden;}
+function publicMatchCards(rows,notice) {
+ return rows.length?`<div class="grid">${rows.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(m=>matchCard(m)).join("")}</div>`:empty(notice);
+}
+function publicMatchSheet() {
+ const match=state.matches.find(m=>m.id===publicMatchId&&visibleArenaPublicMatch(m));
+ return `<section class="card"><h2>Ficha da partida</h2><div class="toolbar"><a class="button" href="${esc(arenaPublicLink("active"))}">Voltar aos jogos</a>${match?'<button type="button" data-copy-match-sheet>Copiar link da partida</button>':""}</div></section>`+
+  (match?matchCard(match):empty("Partida indisponível ou ainda não publicada."));
+}
+function publicFollowingView() {
+ const matches=state.matches.filter(m=>visibleArenaPublicMatch(m)&&(followedPublic.has("match:"+m.id)||[m.home,m.away].some(id=>followedPublic.has("team:"+id))));
+ const teams=state.teams.filter(t=>!t.archived&&!t.testData&&followedPublic.has("team:"+t.id));
+ return `<section class="card"><h2>Meu acompanhamento</h2><p>As escolhas ficam salvas neste navegador.</p><ul>${teams.map(t=>`<li>${esc(t.name)} ${publicFollowButton("team",t.id)}</li>`).join("")}</ul></section>`+publicMatchCards(matches,"Escolha uma partida ou equipe para acompanhar.");
+}
+function publicEditionView() {
+ const matches=state.matches.filter(m=>visibleArenaPublicMatch(m)&&m.championshipId&&m.competition);
+ if(!publicEdition){
+  const editions=[...new Set(matches.map(m=>m.competition))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  return `<section class="card"><h2>Campeonatos</h2><div class="toolbar">${editions.map(edition=>`<a class="button" href="${esc(arenaPublicLink("edition",edition))}">${esc(edition)}</a>`).join("")||"<p>Nenhuma edição com partidas publicadas.</p>"}</div></section>`;
+ }
+ const rows=matches.filter(m=>!publicFilter||publicFilter===m.sport);
+ return `<section class="card"><h2>${esc(publicEdition)}</h2><a class="button" href="${esc(arenaPublicLink("edition",""))}">Ver outras edições</a></section>`+
+ '<h3>Agenda e jogos em andamento</h3>'+publicMatchCards(rows.filter(m=>!finalStatuses.includes(m.status)),"Nenhuma partida atual nesta seleção.")+
+ '<h3>Resultados</h3>'+publicMatchCards(rows.filter(m=>finalStatuses.includes(m.status)),"Nenhum resultado nesta seleção.")+standingsPanel();
+}
+document.addEventListener("click",async event=>{
+ if(admin)return;
+ if(event.target.closest("[data-copy-match-sheet]")){
+  const match=state.matches.find(m=>m.id===publicMatchId&&visibleArenaPublicMatch(m));
+  if(!match)return;
+  const url=arenaPublicLink("",publicEdition,match.id);
+  try { await navigator.clipboard.writeText(url);toast("Link da partida copiado."); }
+  catch { window.prompt("Copie o link da partida",url); }
+  return;
+ }
+ const button=event.target.closest("[data-public-follow]");
+ if(!button)return;
+ const token=button.dataset.publicFollow;
+ if(followedPublic.has(token))followedPublic.delete(token);
+ else followedPublic.add(token);
+ try { localStorage.setItem(publicFollowKey,JSON.stringify([...followedPublic])); }
+ catch { toast("A escolha vale apenas enquanto a página estiver aberta.",true); }
+ if(publicArea!=="following"){button.outerHTML=publicFollowButton(...token.split(/:(.*)/s).slice(0,2));return;}
+ const hub=$("#publicHubContent");
+ if(!hub)return;
+ hub.innerHTML=publicFollowingView();
+ const heading=hub.querySelector("h2");
+ heading.tabIndex=-1;
+ heading.focus({preventScroll:true});
+});
 const requestedPublicArea = new URLSearchParams(location.search).get("area");
-let publicArea=!admin&&["active","live","teams","gallery"].includes(requestedPublicArea)?requestedPublicArea:"active",sportChallengeIndex=0,sportChallengeAnswer="",quizHits=0,quizAttempts=0;
+let publicArea=publicMatchId?"match":!admin&&["active","live","teams","gallery","edition","following"].includes(requestedPublicArea)?requestedPublicArea:"active",sportChallengeIndex=0,sportChallengeAnswer="",quizHits=0,quizAttempts=0;
 let quizTopic="Todos";
 const sportChallenges=[
  {question:"O placar estava 2 × 1 e a equipe visitante marcou. Como fica?",answers:["3 × 1","2 × 2","2 × 1"],correct:1,explanation:"O gol visitante acrescenta um ao segundo número: 2 × 2."},
@@ -6923,7 +6990,7 @@ document.addEventListener("click",e=>{
 setInterval(()=>{if(!admin&&muralRows.some(row=>muralDate(row)&&muralDate(row)<=new Date()))updateMural();},60000);
 
 function publicHub(){
- const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"],...(!C.demo?[["gallery","Fotos"]]:[])];
+ const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"],...(!C.demo?[["gallery","Fotos"]]:[]),["edition","Campeonatos"],["following","Meu acompanhamento"]];
  return `${publicStatistics()}${publicSportSummary()}<nav class="public-navigation" aria-label="Conteúdo do painel público">${tabs.map(([id,label])=>`<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`).join("")}</nav><div id="publicHubContent">${publicHubContent()}</div>`;
 }
 const fanFavoriteKey = "arena-torcida-favorita-v1";
@@ -7093,7 +7160,7 @@ function publicTeamsPanel() {
   return `<details class="card public-team-card" data-public-team="${esc(id)}" ${openPublicTeams.has(id)?"open":""}>
    <summary>${team?.badge ? badge(team) : ""}<span><strong>${esc(name(id))}</strong><small>${esc(count)}</small></span><span class="public-team-chevron" aria-hidden="true">⌄</span></summary>
    <div class="public-team-body">
-   ${team && !C.demo ? `<div class="toolbar">${fanFavoriteButton(id)}</div>` : ""}
+   ${team ? `<div class="toolbar">${!C.demo?fanFavoriteButton(id):""}${publicFollowButton("team",id)}</div>` : ""}
    <div class="toolbar" role="group" aria-label="Detalhes da equipe">${[["club","Clube"],["roster","Elenco"],["groups","Competições e grupos"],["history","Jogos disputados"],["venues","Locais"]].map(([key,label])=>`<button type="button" data-public-team-tab="${key}" aria-pressed="${key===activeTab}">${label}</button>`).join("")}</div>
    ${panel("club",`<dl><div><dt>Sigla</dt><dd>${esc(team?.short || "Não informada")}</dd></div><div><dt>Modalidades</dt><dd>${esc(sports.join(" · ") || "A definir")}</dd></div><div><dt>Categoria</dt><dd>${esc(team?.category || "Não informada")}</dd></div></dl>`)}
    ${panel("roster",`<div data-public-team-roster>${publicTeamRoster(id)}</div>`)}
@@ -7107,6 +7174,9 @@ function publicTeamsPanel() {
  }).join("") || empty("Nenhuma equipe nesta seleção.")}</div></section>`;
 }
 function publicHubContent(){
+ if(publicArea==="match")return publicMatchSheet();
+ if(publicArea==="following")return publicFollowingView();
+ if(publicArea==="edition")return publicEditionView();
  if(publicArea==="gallery")return '<div data-gallery-public-page><section class="card" data-gallery-message><h2>Galeria de participantes</h2><p class="muted">Nenhuma foto dispon&iacute;vel no momento.</p></section></div>';
  if(publicArea==="news")return publicNews();
  if(publicArea==="teams")return publicTeamsPanel();
