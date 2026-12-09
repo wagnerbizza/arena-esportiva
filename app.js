@@ -2482,9 +2482,17 @@ function arenaCalendarStart(match) {
  const date = new Date(match.date);
  return match.status === "Agendada" && Number.isFinite(date.getTime()) && date.getTime() > Date.now() ? date : null;
 }
+const arenaReminderMarkKey = "arena-lembretes-marcados-v1";
+function arenaReminderMarks() {
+ try {
+  const saved = JSON.parse(localStorage.getItem(arenaReminderMarkKey) || "[]");
+  return new Set(Array.isArray(saved) ? saved : []);
+ } catch { return new Set(); }
+}
 function arenaCalendarButton(match) {
+ const marked = arenaReminderMarks().has(match.id);
  return arenaCalendarStart(match)
-  ? `<button type="button" class="arena-icon-action" data-arena-calendar="${esc(match.id)}">${arenaIcon("reminderBell")}<span>Lembrar deste jogo</span></button>`
+  ? `<button type="button" class="arena-icon-action" data-arena-calendar="${esc(match.id)}" data-reminder-marked="${marked}">${arenaIcon("reminderBell")}<span>${marked ? "Lembrete marcado" : "Lembrar deste jogo"}</span></button>`
   : "";
 }
 function arenaCalendarFile(match, start, minutes) {
@@ -2529,11 +2537,28 @@ function openArenaCalendar(match) {
    <label>Avisar com antecedência
     <select name="minutes">${arenaReminderOptions()}</select>
    </label>
-   <p>Abra o arquivo no seu calendário e salve o evento. Se a partida mudar, atualize o lembrete no calendário.</p>
-   <div class="toolbar"><button type="submit" class="primary">Baixar para o calendário</button><button type="button" data-calendar-close>Cancelar</button></div>
+   <p>Marque o jogo neste navegador. Para receber um aviso, baixe o arquivo e salve no seu calendário. Se desmarcar aqui, retire também o evento que já salvou no calendário.</p>
+   <p data-calendar-feedback role="status"></p>
+   <div class="toolbar"><button type="submit" class="primary">Baixar para o calendário</button><button type="button" data-calendar-mark>${arenaReminderMarks().has(match.id) ? "Desmarcar no Arena" : "Marcar no Arena"}</button><button type="button" data-calendar-close>Fechar</button></div>
   </form>`;
  dialog.querySelector("[data-calendar-detail]").textContent = `${team(match.home).name} × ${team(match.away).name} · ${format(match.date)}`;
  dialog.querySelector("[data-calendar-close]").onclick = () => dialog.close();
+ const mark = dialog.querySelector("[data-calendar-mark]");
+ mark.onclick = () => {
+  const marks = arenaReminderMarks();
+  const marked = !marks.has(match.id);
+  if (marked) marks.add(match.id); else marks.delete(match.id);
+  const feedback = dialog.querySelector("[data-calendar-feedback]");
+  try { localStorage.setItem(arenaReminderMarkKey, JSON.stringify([...marks])); }
+  catch { feedback.textContent = "O navegador não permitiu salvar a marcação."; return; }
+  mark.textContent = marked ? "Desmarcar no Arena" : "Marcar no Arena";
+  feedback.textContent = marked ? "Marcado neste navegador." : "Marcação removida deste navegador.";
+  document.querySelectorAll("[data-arena-calendar]").forEach(button => {
+   if (button.dataset.arenaCalendar !== match.id) return;
+   button.dataset.reminderMarked = String(marked);
+   button.querySelector("span").textContent = marked ? "Lembrete marcado" : "Lembrar deste jogo";
+  });
+ };
  dialog.addEventListener("close", () => dialog.remove(), {once:true});
  dialog.querySelector("form").onsubmit = event => {
   event.preventDefault();
@@ -2576,7 +2601,7 @@ function matchCard(m, button = false, standby = false) {
   };
   const result = isFinished ? (sc[0] === sc[1] ? "Resultado final: empate" :
     "Vencedor: " + (sc[0] > sc[1] ? a.name : b.name)) : "";
-  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${admin&&!standby&&visibleArenaPublicMatch(m)?arenaCalendarButton(m):""}${!admin&&!standby&&visibleArenaPublicMatch(m)?`<div class="toolbar">${publicArea==="match"?"":`<a class="button" href="${esc(arenaPublicLink("",publicEdition,m.id))}">Ver ficha da partida</a>`}${publicFollowButton("match",m.id)}${arenaCalendarButton(m)}</div>`:""}${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
+  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status === "Agendada" && Number.isFinite(Date.parse(m.date)) && Date.parse(m.date) <= Date.now() ? "Horário passou" : m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}${!standby && visibleArenaPublicMatch(m) && arenaCalendarStart(m) ? `<div class="arena-card-reminder">${arenaCalendarButton(m)}</div>` : ""}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${!admin&&!standby&&visibleArenaPublicMatch(m)?`<div class="toolbar">${publicArea==="match"?"":`<a class="button" href="${esc(arenaPublicLink("",publicEdition,m.id))}">Ver ficha da partida</a>`}${publicFollowButton("match",m.id)}</div>`:""}${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
 }
 
 function liveStatusPanel(context) {

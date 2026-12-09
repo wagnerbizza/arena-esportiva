@@ -3872,3 +3872,20 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
   body .public-navigation { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .public-navigation button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* arena-sinos-cartoes-rolagem-v1 */
+@media screen {
+  #arenaPageNavigation:not([hidden]) {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-auto-flow: row !important;
+    flex-direction: column !important;
+  }
+  #arenaPageNavigation[hidden] { display: none !important; }
+  .arena-card-reminder { margin: 8px 0; }
+  .arena-card-reminder button { max-width: 100%; min-height: 44px; white-space: normal; }
+  [data-arena-calendar][data-reminder-marked="true"] { border-color: var(--accent); color: var(--accent); }
+}
+@media screen and (max-width: 520px) {
+  .arena-card-reminder button { width: 100%; justify-content: center; }
+}
