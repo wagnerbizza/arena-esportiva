@@ -3889,3 +3889,56 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 @media screen and (max-width: 520px) {
   .arena-card-reminder button { width: 100%; justify-content: center; }
 }
+
+/* arena-quiz-setas-acima-acessibilidade-v1 */
+@media screen {
+  html body {
+    --atalho-lateral-tamanho: 54px;
+    --atalho-lateral-direita: max(18px, calc(env(safe-area-inset-right, 0px) + 8px));
+    --atalho-lateral-base: calc(64px + env(safe-area-inset-bottom, 0px));
+    --atalho-lateral-espaco: 10px;
+  }
+  html body button.accessibility-float,
+  html body.qi-modern button.qi-accessibility-float {
+    position: fixed !important;
+    inset: auto var(--atalho-lateral-direita) var(--atalho-lateral-base) auto !important;
+    box-sizing: border-box;
+    width: var(--atalho-lateral-tamanho) !important;
+    height: var(--atalho-lateral-tamanho) !important;
+    min-width: var(--atalho-lateral-tamanho) !important;
+    min-height: var(--atalho-lateral-tamanho) !important;
+    margin: 0 !important;
+  }
+  html body :is(#arenaPageNavigation,#qi-rolagem):not([hidden]) {
+    position: fixed !important;
+    inset: auto var(--atalho-lateral-direita) calc(var(--atalho-lateral-base) + var(--atalho-lateral-tamanho) + var(--atalho-lateral-espaco)) auto !important;
+    display: grid !important;
+    grid-template-columns: var(--atalho-lateral-tamanho) !important;
+    grid-auto-flow: row !important;
+    gap: var(--atalho-lateral-espaco) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: max-content !important;
+  }
+  html body :is(#arenaPageNavigation,#qi-rolagem) > button {
+    box-sizing: border-box;
+    width: var(--atalho-lateral-tamanho) !important;
+    height: var(--atalho-lateral-tamanho) !important;
+    min-width: var(--atalho-lateral-tamanho) !important;
+    min-height: var(--atalho-lateral-tamanho) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: grid;
+    place-items: center;
+  }
+}
+@media screen and (max-width: 767px), screen and (max-height: 450px) {
+  html body {
+    --atalho-lateral-tamanho: 46px;
+    --atalho-lateral-direita: max(12px, calc(env(safe-area-inset-right, 0px) + 8px));
+    --atalho-lateral-espaco: 8px;
+  }
+}
+@media screen and (max-height: 450px) {
+  html body { --atalho-lateral-base: calc(14px + env(safe-area-inset-bottom, 0px)); }
+}
