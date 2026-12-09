@@ -2484,7 +2484,7 @@ function arenaCalendarStart(match) {
 }
 function arenaCalendarButton(match) {
  return arenaCalendarStart(match)
-  ? `<button type="button" class="arena-icon-action" data-arena-calendar="${esc(match.id)}">${arenaIcon("calendar")}<span>Lembrar deste jogo</span></button>`
+  ? `<button type="button" class="arena-icon-action" data-arena-calendar="${esc(match.id)}">${arenaIcon("reminderBell")}<span>Lembrar deste jogo</span></button>`
   : "";
 }
 function arenaCalendarFile(match, start, minutes) {
@@ -2530,7 +2530,7 @@ function openArenaCalendar(match) {
     <select name="minutes">${arenaReminderOptions()}</select>
    </label>
    <p>Abra o arquivo no seu calendário e salve o evento. Se a partida mudar, atualize o lembrete no calendário.</p>
-   <div class="toolbar"><button type="submit" class="primary">Baixar lembrete</button><button type="button" data-calendar-close>Cancelar</button></div>
+   <div class="toolbar"><button type="submit" class="primary">Baixar para o calendário</button><button type="button" data-calendar-close>Cancelar</button></div>
   </form>`;
  dialog.querySelector("[data-calendar-detail]").textContent = `${team(match.home).name} × ${team(match.away).name} · ${format(match.date)}`;
  dialog.querySelector("[data-calendar-close]").onclick = () => dialog.close();
@@ -2582,7 +2582,7 @@ function matchCard(m, button = false, standby = false) {
 function liveStatusPanel(context) {
   const active = state.matches.filter((match) => ["Ao vivo", "Pausada", "Suspensa"].includes(match.status))
     .sort((a, b) => (a.status === "Ao vivo" ? 0 : 1) - (b.status === "Ao vivo" ? 0 : 1) || a.date.localeCompare(b.date));
-  const upcoming = state.matches.filter((match) => ["Agendada", "Adiada"].includes(match.status))
+  const upcoming = state.matches.filter((match) => arenaCalendarStart(match) && (context === "admin" || visibleArenaPublicMatch(match)))
     .slice().sort((a, b) => a.date.localeCompare(b.date))[0];
   const liveCount = active.filter((match) => match.status === "Ao vivo").length;
   const accessibleActive = context !== "admin" || role === "admin" ? active : active.filter((match) => cloud?.canOperate(match.id));
@@ -3155,7 +3155,7 @@ document.addEventListener("click",async event=>{
 });
 
 function publicPageHTML() {
-  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section><div class="arena-public-top"><form id="arenaPublicSearch" role="search"><label>Buscar partida<span class="arena-table-search-field"><span class="arena-table-search-icon" aria-hidden="true">${arenaIcon("search")}</span><input id="publicMatchSearch" type="text" inputmode="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></span></label><button type="submit">Buscar</button></form></div>${liveStatusPanel("public")}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
+  return `<section class="hero" id="hero"><span class="tag">CENTRAL DE RESULTADOS / TEMPORADA</span><h1>${esc(publicEdition || systemDisplayName())}</h1><p class="muted">${esc(state.settings.subtitle)}</p></section><div class="arena-public-top"><form id="arenaPublicSearch" role="search"><label>Buscar partida<span class="arena-table-search-field"><span class="arena-table-search-icon" aria-hidden="true">${arenaIcon("search")}</span><input id="publicMatchSearch" type="text" inputmode="search" value="${esc(publicMatchQuery)}" placeholder="Equipe, sigla, modalidade ou local"></span></label><button type="submit">Buscar</button></form></div>${liveStatusPanel("public")}${publicReminderGuide()}${muralPublicCard()}<div class="sectionhead"><div class="arena-public-games-heading"><h2>Acompanhe os jogos</h2>${C.demo?"":`<span class="arena-public-games-audience"><span>Pessoas acompanhando</span><span class="public-audience-badge" data-public-audience>${publicAudienceBadge()}</span></span>`}</div><select id="filter" aria-label="Filtrar modalidade"><option value="">Todas as modalidades</option>${options(
       D.SPORTS,
       (x) => x,
       (x) => x,
@@ -6339,7 +6339,7 @@ function frequentWorkspaceShortcuts(allowed) {
   </div></nav>`;
 }
 function arenaIcon(name) {
- const paths={gear:"M10 3h4l.6 2.8 1.7 1 2.7-.9 2 3.5-2.1 1.9v1.9l2.1 1.9-2 3.5-2.7-.9-1.7 1L14 21h-4l-.6-2.8-1.7-1-2.7.9-2-3.5 2.1-1.9v-1.9L3 8.9l2-3.5 2.7.9 1.7-1Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",shareAction:"M8 12l8-6m-8 6 8 6 M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0",star:"M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.3-.9L12 3Z",unpin:"M9 3h6v6l4 4v2H5v-2l4-4V3Zm3 12v6 M3 3l18 18",training:"M8 3h8m-6 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8",pin:"M9 3h6v6l4 4v2H5v-2l4-4V3Zm3 12v6",reports:"M4 3h12l4 4v14H4Z M8 16v-3 M12 16V9 M16 16v-5",championships:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8",sharing:"M15 6l-6 4 M9 14l6 4 M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 20a3 3 0 1 1-6 0 3 3 0 0 1 6 0",credentials:"M8 3h8v5H8Z M5 6H3v16h18V6h-2 M10 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 20v-1a5 5 0 0 1 10 0v1",calendar:"M5 5h14v16H5Z M8 2v6 M16 2v6 M5 10h14",live:"M9 8l7 4-7 4Z M5 5a10 10 0 0 0 0 14 M19 5a10 10 0 0 1 0 14",results:"M4 4h16v16H4Z M8 9l2 2 5-5 M8 16h8",add:"M12 4v16 M4 12h16",players:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-3a6 6 0 0 1 12 0v3 M19 11v8 M15 15h8",upload:"M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5",certificate:"M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M8 14l-1 8 5-3 5 3-1-8",history:"M4 5v5h5 M4 10a8 8 0 1 1 1 9 M12 7v6l4 2",search:"M21 21l-6-6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",overview:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",games:"M4 4h16v16H4z M8 4v16 M16 4v16 M4 10h16 M4 14h16",records:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 21v-2a4 4 0 0 0-3-3.87",documents:"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6 M8 13h8 M8 17h6",administration:"M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7Z M8 12l3 3 5-6",account:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 22v-3a8 6 0 0 1 16 0v3",menu:"M4 6h16 M4 12h16 M4 18h16",close:"M6 6l12 12 M18 6 6 18",help:"M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 18h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",reports:"M4 3h16v18H4z M8 16v-3 M12 16V8 M16 16v-6",championships:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8",sharing:"M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h6v6h-6z",credentials:"M4 4h16v17H4z M9 2h6v5H9z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M8 18a4 3 0 0 1 8 0",maintenance:"M12 3v3 M12 18v3 M3 12h3 M18 12h3 M6 6l2 2 M16 16l2 2 M6 18l2-2 M16 8l2-2 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0",profiles:"M8 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M2 21v-2a6 5 0 0 1 12 0v2 M16 6h6l-3-3 M22 6l-3 3 M22 16h-6l3 3 M16 16l3-3",collapse:"M14 6l-6 6 6 6",qr:"M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h3v3h3v3h-6z",cup:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8"};
+ const paths={reminderBell:"M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4",gear:"M10 3h4l.6 2.8 1.7 1 2.7-.9 2 3.5-2.1 1.9v1.9l2.1 1.9-2 3.5-2.7-.9-1.7 1L14 21h-4l-.6-2.8-1.7-1-2.7.9-2-3.5 2.1-1.9v-1.9L3 8.9l2-3.5 2.7.9 1.7-1Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",shareAction:"M8 12l8-6m-8 6 8 6 M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0",star:"M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.3-.9L12 3Z",unpin:"M9 3h6v6l4 4v2H5v-2l4-4V3Zm3 12v6 M3 3l18 18",training:"M8 3h8m-6 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8",pin:"M9 3h6v6l4 4v2H5v-2l4-4V3Zm3 12v6",reports:"M4 3h12l4 4v14H4Z M8 16v-3 M12 16V9 M16 16v-5",championships:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8",sharing:"M15 6l-6 4 M9 14l6 4 M8 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 20a3 3 0 1 1-6 0 3 3 0 0 1 6 0",credentials:"M8 3h8v5H8Z M5 6H3v16h18V6h-2 M10 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 20v-1a5 5 0 0 1 10 0v1",calendar:"M5 5h14v16H5Z M8 2v6 M16 2v6 M5 10h14",live:"M9 8l7 4-7 4Z M5 5a10 10 0 0 0 0 14 M19 5a10 10 0 0 1 0 14",results:"M4 4h16v16H4Z M8 9l2 2 5-5 M8 16h8",add:"M12 4v16 M4 12h16",players:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-3a6 6 0 0 1 12 0v3 M19 11v8 M15 15h8",upload:"M12 16V3 M7 8l5-5 5 5 M4 16v5h16v-5",certificate:"M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M8 14l-1 8 5-3 5 3-1-8",history:"M4 5v5h5 M4 10a8 8 0 1 1 1 9 M12 7v6l4 2",search:"M21 21l-6-6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",overview:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",games:"M4 4h16v16H4z M8 4v16 M16 4v16 M4 10h16 M4 14h16",records:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 21v-2a4 4 0 0 0-3-3.87",documents:"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6 M8 13h8 M8 17h6",administration:"M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7Z M8 12l3 3 5-6",account:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 22v-3a8 6 0 0 1 16 0v3",menu:"M4 6h16 M4 12h16 M4 18h16",close:"M6 6l12 12 M18 6 6 18",help:"M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 18h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",reports:"M4 3h16v18H4z M8 16v-3 M12 16V8 M16 16v-6",championships:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8",sharing:"M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h6v6h-6z",credentials:"M4 4h16v17H4z M9 2h6v5H9z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M8 18a4 3 0 0 1 8 0",maintenance:"M12 3v3 M12 18v3 M3 12h3 M18 12h3 M6 6l2 2 M16 16l2 2 M6 18l2-2 M16 8l2-2 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0",profiles:"M8 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M2 21v-2a6 5 0 0 1 12 0v2 M16 6h6l-3-3 M22 6l-3 3 M22 16h-6l3 3 M16 16l3-3",collapse:"M14 6l-6 6 6 6",qr:"M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M15 15h3v3h3v3h-6z",cup:"M8 3h8v7a4 4 0 0 1-8 0V3Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v7 M8 21h8"};
  return `<svg class="arena-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.documents}"/></svg>`;
 }
 function arenaSectionIcon(id) {
@@ -7120,9 +7120,30 @@ document.addEventListener("click",e=>{
 });
 setInterval(()=>{if(!admin&&muralRows.some(row=>muralDate(row)&&muralDate(row)<=new Date()))updateMural();},60000);
 
+function publicReminderGuide() {
+ const next = state.matches
+  .filter(match => visibleArenaPublicMatch(match) && arenaCalendarStart(match))
+  .sort((left,right) => Date.parse(left.date) - Date.parse(right.date))[0];
+ return `<section class="card arena-public-reminder-guide" aria-labelledby="arena-public-reminder-title">
+  <h2 id="arena-public-reminder-title">Lembretes de jogos</h2>
+  <p class="muted">Toque no sino, escolha a antecedência e salve o evento no seu calendário. É o calendário que envia o aviso.</p>
+  ${next ? `<p><strong>Próximo jogo:</strong> ${esc(name(next.home))} × ${esc(name(next.away))} · ${esc(format(next.date))}</p>` : '<p>Os lembretes aparecem quando houver um jogo futuro com horário confirmado.</p>'}
+  <div class="toolbar">
+   ${next ? arenaCalendarButton(next) : ""}
+   <button type="button" data-public-area="schedule">Ver agenda de jogos</button>
+   <button type="button" class="arena-icon-action" data-arena-reminder-settings>${arenaIcon("gear")}<span>Ajustes de lembretes</span></button>
+  </div>
+ </section>`;
+}
 function publicHub(){
  const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"],...(!C.demo?[["gallery","Fotos"]]:[]),["edition","Campeonatos"],["following","Meu acompanhamento"]];
- return `${publicStatistics()}${publicSportSummary()}<nav class="public-navigation" aria-label="Conteúdo do painel público">${tabs.map(([id,label])=>`<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`).join("")}</nav><div class="toolbar"><button type="button" data-arena-reminder-settings>Ajustes de lembretes</button></div><div id="publicHubContent">${publicHubContent()}</div>`;
+ const principal = new Set(["active","live","schedule","results"]);
+ const tab = ([id,label]) => `<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`;
+ const sectionLabel = tabs.find(([id]) => id === publicArea)?.[1] || ({match:"Ficha da partida",search:"Resultados da busca"})[publicArea] || "Jogos";
+ return `<nav aria-label="Conteúdo do painel público">
+  <div class="public-navigation" aria-label="Jogos e resultados">${tabs.filter(([id]) => principal.has(id)).map(tab).join("")}</div>
+  <div class="public-navigation" aria-label="Equipes e outros conteúdos">${tabs.filter(([id]) => !principal.has(id)).map(tab).join("")}</div>
+ </nav><div id="publicHubContent"><h3 class="arena-public-current-section">${esc(sectionLabel)}</h3>${publicHubContent()}</div>${publicStatistics()}${publicSportSummary()}`;
 }
 const fanFavoriteKey = "arena-torcida-favorita-v1";
 let favoriteTeam = "", favoriteBusy = false, favoriteCounts = null, favoriteCountsBusy = false;

@@ -3851,3 +3851,24 @@ body[data-admin="true"] #app [data-arena-pinned-bar] {
 @media(max-width:400px) {
  .arena-panel-shortcut-editor li > span { grid-column:1 / -1; }
 }
+
+/* arena-publico-lembretes-visiveis-v1 */
+@media screen {
+  .arena-public-reminder-guide { margin-block: 14px; }
+  .arena-public-reminder-guide h2 { margin-block: 0 6px; }
+  .arena-public-reminder-guide p { margin-block: 6px 10px; overflow-wrap: anywhere; }
+  .arena-public-reminder-guide .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .arena-public-reminder-guide button,
+  .public-navigation button,
+  .match-card [data-arena-calendar] { min-height: 44px; }
+  .arena-public-current-section { margin-block: 14px 10px; }
+  .arena-public-reminder-guide [data-arena-calendar],
+  .match-card [data-arena-calendar] { border-color: var(--accent); }
+  #arena-calendar-dialog,#arena-reminder-settings { box-sizing: border-box; width: min(34rem,calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+}
+@media screen and (max-width: 520px) {
+  .arena-public-reminder-guide .toolbar { display: grid; grid-template-columns: minmax(0,1fr); }
+  .arena-public-reminder-guide button { width: 100%; justify-content: center; }
+  body .public-navigation { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .public-navigation button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
