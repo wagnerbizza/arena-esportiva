@@ -2430,6 +2430,54 @@ function matchCardDetails(match) {
   ).join("")}</dl>`;
 }
 
+const arenaReminderMinutes = [5,15,30,60];
+const arenaReminderKey = "arena-lembrete-antecedencia-v1";
+function arenaReminderPreference() {
+ try {
+  const minutes = Number(localStorage.getItem(arenaReminderKey));
+  if(arenaReminderMinutes.includes(minutes)) return minutes;
+ } catch {}
+ return 15;
+}
+function arenaReminderOptions() {
+ const selected = arenaReminderPreference();
+ return arenaReminderMinutes.map(minutes =>
+  `<option value="${minutes}" ${minutes === selected ? "selected" : ""}>${minutes === 60 ? "1 hora" : minutes + " minutos"}</option>`
+ ).join("");
+}
+function openArenaReminderSettings() {
+ if(document.getElementById("arena-reminder-settings")) return;
+ const dialog = document.createElement("dialog");
+ dialog.id = "arena-reminder-settings";
+ dialog.className = "card";
+ dialog.setAttribute("aria-labelledby","arena-reminder-settings-title");
+ dialog.innerHTML = `<form>
+  <h2 id="arena-reminder-settings-title">Ajustes de lembretes</h2>
+  <label>Antecedência padrão<select name="minutes">${arenaReminderOptions()}</select></label>
+  <p>Esta preferência fica neste navegador. Para receber o lembrete em outros aparelhos, salve o evento no calendário da conta usada neles.</p>
+  <p role="status"></p>
+  <div class="toolbar"><button type="submit" class="primary">Salvar preferência</button><button type="button" data-arena-reminder-close>Fechar</button></div>
+ </form>`;
+ dialog.querySelector("[data-arena-reminder-close]").onclick = () => dialog.close();
+ dialog.addEventListener("close", () => dialog.remove(), {once:true});
+ dialog.querySelector("form").onsubmit = event => {
+  event.preventDefault();
+  const minutes = Number(new FormData(event.currentTarget).get("minutes"));
+  if(!arenaReminderMinutes.includes(minutes)) return;
+  try {
+   localStorage.setItem(arenaReminderKey,String(minutes));
+   dialog.close();
+   toast("Preferência de lembretes salva.");
+  } catch {
+   dialog.querySelector("[role=status]").textContent = "O navegador não conseguiu salvar a preferência.";
+  }
+ };
+ document.body.append(dialog);
+ dialog.showModal();
+}
+document.addEventListener("click", event => {
+ if(event.target.closest("[data-arena-reminder-settings]")) openArenaReminderSettings();
+});
 function arenaCalendarStart(match) {
  const date = new Date(match.date);
  return match.status === "Agendada" && Number.isFinite(date.getTime()) && date.getTime() > Date.now() ? date : null;
@@ -2479,7 +2527,7 @@ function openArenaCalendar(match) {
    <h2 id="arena-calendar-title">Lembrar deste jogo</h2>
    <p data-calendar-detail></p>
    <label>Avisar com antecedência
-    <select name="minutes"><option value="5">5 minutos</option><option value="15" selected>15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
+    <select name="minutes">${arenaReminderOptions()}</select>
    </label>
    <p>Abra o arquivo no seu calendário e salve o evento. Se a partida mudar, atualize o lembrete no calendário.</p>
    <div class="toolbar"><button type="submit" class="primary">Baixar lembrete</button><button type="button" data-calendar-close>Cancelar</button></div>
@@ -2528,7 +2576,7 @@ function matchCard(m, button = false, standby = false) {
   };
   const result = isFinished ? (sc[0] === sc[1] ? "Resultado final: empate" :
     "Vencedor: " + (sc[0] > sc[1] ? a.name : b.name)) : "";
-  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${!admin&&!standby&&visibleArenaPublicMatch(m)?`<div class="toolbar">${publicArea==="match"?"":`<a class="button" href="${esc(arenaPublicLink("",publicEdition,m.id))}">Ver ficha da partida</a>`}${publicFollowButton("match",m.id)}${arenaCalendarButton(m)}</div>`:""}${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
+  return `<article id="match-card-${esc(m.id)}" class="card match-card ${isLive ? "is-live" : ""}"><div class="match-top"><strong class="arena-match-sport">Modalidade · ${esc(matchSportLabel(m))}</strong><span class="status ${isLive ? "live" : isFinished ? "is-finished" : ""}" ${isLive ? 'aria-label="Partida ao vivo"' : ""}>${isLive ? '<span class="live-status-dot" aria-hidden="true"></span>' : ""}${esc(m.status)}</span></div>${standby ? '<p class="competition-name">Partida avulsa</p>' : matchCardDetails(m)}<div class="score arena-team-scoreboard">${teamScore(a, 0)}<div class="arena-score-center">${liveBall}<span class="arena-score-separator" aria-hidden="true">×</span></div>${teamScore(b, 1)}</div><div class="arena-match-outcome">${result ? `<p class="arena-match-result">${esc(result)}</p>` : ""}</div><div class="arena-match-clock">${clockMarkup(m)}</div><div class="stage-line">Etapa: ${esc(m.stage)} ${matchSportLabel(m).startsWith("Vôlei") ? " • Pontos do set: " + points.join(" × ") : ""}</div><div class="arena-match-events">${m.sets.length ? '<p class="muted">Parciais: ' + m.sets.map((s) => s.score.join("–")).join(" / ") + "</p>" : ""}${matchEventSummary(m)}</div><div class="arena-match-actions">${standby?"":timelineControl(m)}${m.publicNotice ? `<div class="public-notice"><strong>${["Pausada", "Suspensa", "Adiada", "Cancelada"].includes(m.status) ? "Informação da partida" : "Aviso da organização"}</strong><p>${esc(m.publicNotice)}</p></div>` : ""}${standby ? '<p class="match-meta">Data e local a definir</p>' : ""}<div class="match-bottom">${admin&&!standby&&visibleArenaPublicMatch(m)?arenaCalendarButton(m):""}${!admin&&!standby&&visibleArenaPublicMatch(m)?`<div class="toolbar">${publicArea==="match"?"":`<a class="button" href="${esc(arenaPublicLink("",publicEdition,m.id))}">Ver ficha da partida</a>`}${publicFollowButton("match",m.id)}${arenaCalendarButton(m)}</div>`:""}${button && (role === "admin" || (trainingMode && role === "operator" && !operatorPermissions.includes("gamesView")) || cloud?.canOperate(m.id)) ? `<button type="button" class="primary" data-open="${esc(m.id)}">${finalStatuses.includes(m.status) ? "Ver detalhes" : "Operar partida"} →</button>` : ""}${button && canChangePublicVisibility(m) ? `<details><summary>Mais ações</summary>${publicVisibilityButton(m)}</details>` : ""}<span class="brand-signature">WagnerBIZZA</span></div></div></article>`;
 }
 
 function liveStatusPanel(context) {
@@ -6251,7 +6299,7 @@ function permissionHistoryView() {
  return holder.querySelector("#accessAuditReport")?.outerHTML||empty("Nenhum histórico de permissões disponível.");
 }
 function personalPreferencesView() {
- return `<section class="card"><h2>Configurações pessoais</h2><p>Ajuste a leitura e seus atalhos neste navegador.</p><div class="toolbar"><button type="button" data-open-accessibility>Aparência e acessibilidade</button><button type="button" data-personal-settings>Meus atalhos e favoritos</button><button type="button" data-section="account">Dados da minha conta</button><button type="button" data-section="profiles">Trocar perfil / conta</button></div></section>`;
+ return `<section class="card"><h2>Configurações pessoais</h2><p>Ajuste a leitura e seus atalhos neste navegador.</p><div class="toolbar"><button type="button" data-open-accessibility>Aparência e acessibilidade</button><button type="button" data-personal-settings>Meus atalhos e favoritos</button><button type="button" data-arena-reminder-settings>Ajustes de lembretes</button><button type="button" data-section="account">Dados da minha conta</button><button type="button" data-section="profiles">Trocar perfil / conta</button></div></section>`;
 }
 function profilesView() {
  const trainingURL=new URL("./painel.html?demonstracao=1",location.href).href;
@@ -6452,7 +6500,6 @@ function publicEditionView() {
  '<h3>Resultados</h3>'+publicMatchCards(rows.filter(m=>finalStatuses.includes(m.status)),"Nenhum resultado nesta seleção.")+standingsPanel();
 }
 document.addEventListener("click",async event=>{
- if(admin)return;
  const calendarButton = event.target.closest("[data-arena-calendar]");
  if(calendarButton){
   const match = state.matches.find(m => m.id === calendarButton.dataset.arenaCalendar && visibleArenaPublicMatch(m));
@@ -6460,6 +6507,7 @@ document.addEventListener("click",async event=>{
   else toast("Partida indisponível.",true);
   return;
  }
+ if(admin)return;
  if(event.target.closest("[data-copy-match-sheet]")){
   const match=state.matches.find(m=>m.id===publicMatchId&&visibleArenaPublicMatch(m));
   if(!match)return;
@@ -7074,7 +7122,7 @@ setInterval(()=>{if(!admin&&muralRows.some(row=>muralDate(row)&&muralDate(row)<=
 
 function publicHub(){
  const tabs=[["active","Jogos atuais"],["live","Ao vivo"],["schedule","Agenda"],["results","Resultados"],["teams","Equipes"],["standings","Classificação"],["fun","Diversão"],["news","Notícias"],...(!C.demo?[["gallery","Fotos"]]:[]),["edition","Campeonatos"],["following","Meu acompanhamento"]];
- return `${publicStatistics()}${publicSportSummary()}<nav class="public-navigation" aria-label="Conteúdo do painel público">${tabs.map(([id,label])=>`<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`).join("")}</nav><div id="publicHubContent">${publicHubContent()}</div>`;
+ return `${publicStatistics()}${publicSportSummary()}<nav class="public-navigation" aria-label="Conteúdo do painel público">${tabs.map(([id,label])=>`<button type="button" data-public-area="${id}" class="${id===publicArea?"active":""}" ${id===publicArea?'aria-current="page"':""}>${label}</button>`).join("")}</nav><div class="toolbar"><button type="button" data-arena-reminder-settings>Ajustes de lembretes</button></div><div id="publicHubContent">${publicHubContent()}</div>`;
 }
 const fanFavoriteKey = "arena-torcida-favorita-v1";
 let favoriteTeam = "", favoriteBusy = false, favoriteCounts = null, favoriteCountsBusy = false;
